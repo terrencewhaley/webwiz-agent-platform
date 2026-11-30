@@ -1,114 +1,101 @@
-# Product Requirements Document (PRD): The Web Wiz Multi-Tenant AI Agent Platform
+# Product Requirements Document (PRD): The Web Wiz Multi-Tenant AI Receptionist & Lead Agent
 
-## 1. Overview & Goals
-Build a multi-tenant, embeddable AI Receptionist & Lead Capture platform (`webwiz-agent-platform`) designed for small-business clients of **The Web Wiz** (`thewebwiz.us`) while doubling as a production-grade **AWS + Python MLOps/Cloud** reference architecture.
-
-### Core Objectives
-1. **Multi-Tenant Isolation:** Serve multiple small-business clients from a single Python FastAPI backend and React embeddable widget using strict `tenant_id` scoping.
-2. **Document-Level RAG Memory:** Support per-source knowledge ingestion (PDF uploads stored in AWS S3, live URL scraping, and custom business rules) backed by PostgreSQL (`pgvector`).
-3. **Tool-Calling Lead Conversion:** Answer visitor FAQs accurately using retrieved context and capture high-intent leads via LLM function calling, triggering instant email/SMS notifications via AWS `boto3` (SES/SNS).
-4. **Production AWS Deployment:** Containerize the backend for **AWS ECS Fargate** (with RDS PostgreSQL + `pgvector`, S3, Secrets Manager, and CloudWatch) so it can later port cleanly to AWS EKS.
-
----
-
-## 2. System Architecture & Tech Stack
-* **Embeddable Chat Widget (`/widget`):** React 18, TypeScript, Tailwind CSS, Vite (configured in Library/IIFE mode to compile into a single `widget.js` bundle embedded via `<script data-tenant-id="..."></script>`).
-* **Admin Dashboard (`/admin`):** React 18, TypeScript, Tailwind CSS (password/JWT-protected internal portal for managing tenants, uploading PDFs, crawling URLs, and viewing captured leads).
-* **Backend API (`/backend`):** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), `asyncpg`, `pgvector`, `pypdf` / `beautifulsoup4`.
-* **LLM & Embeddings:** OpenAI SDK (or Anthropic SDK + OpenAI `text-embedding-3-small` 1536-dim vectors) with structured tool calling.
-* **AWS Services (`boto3`):**
-  * **Amazon S3:** Raw client PDF/document storage (`s3://<bucket>/<tenant_id>/<source_id>/<filename>`).
-  * **Amazon RDS (PostgreSQL 16 + `pgvector`):** Relational + vector storage.
-  * **Amazon SES & SNS:** Instant email/SMS lead alerts to business owners.
-  * **AWS Secrets Manager:** API keys & DB credentials in production.
-  * **Amazon ECR & ECS Fargate:** Serverless container deployment.
+## 1. Executive Summary & Architectural Philosophy
+- **Goal:** Build a reusable, multi-tenant AI receptionist and lead-capture platform for **The Web Wiz** (`thewebwiz.us`) small-business clients, while giving the founder hands-on production experience in **Python (FastAPI), PostgreSQL (`pgvector`), Docker, and AWS (`boto3`, ECS Fargate, RDS, S3, SES, Secrets Manager)**.
+- **FinOps / Cost-Optimized Senior Cloud Engineer Lens:** Every architectural decision, infrastructure configuration, and code suggestion MUST prioritize lean unit economics (~$25-$30/month total AWS spend across 10+ clients):
+  - **No NAT Gateways** (~$32/mo saved): Run ECS Fargate tasks in public subnets with `Assign public IP = ENABLED` and strict Security Groups.
+  - **No Multi-AZ RDS or Oversized Instances**: Use `db.t4g.micro` Single-AZ PostgreSQL 16 (20GB gp3) with `pgvector` instead of separate managed vector databases (e.g., Pinecone/OpenSearch).
+  - **Right-Sized Fargate Compute**: Run `0.25 vCPU / 0.5 GB RAM` tasks with lightweight Python images (`python:3.12-slim`) and zero heavy wrapper frameworks (no LangChain).
+  - **Direct SDKs Only**: Use direct OpenAI/Anthropic SDKs + `pgvector` SQL queries to minimize container bloat, cold starts, and token overhead.
 
 ---
 
-## 3. Database Schema (PostgreSQL + `pgvector`)
+## 2. Tech Stack
+- **Backend API:** Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2.0 (async), Alembic, Pydantic v2.
+- **Database:** PostgreSQL 16 + `pgvector` extension (`vector(1536)`).
+- **AI / Embeddings:** Direct official SDK (`openai` or `anthropic` + `text-embedding-3-small`). No LangChain.
+- **AWS SDK (`boto3`):**
+  - **S3:** Raw client document storage (PDFs, text files).
+  - **SES (or SNS):** Instant email/SMS lead alerts to business owners.
+  - **Secrets Manager:** Runtime injection of API keys and DB credentials in production.
+- **Embeddable Frontend Widget:** React + TypeScript + Tailwind CSS compiled via Vite into a single self-contained `<script>` bundle using **Shadow DOM** for CSS isolation.
+- **Internal Admin UI:** Minimal React (or FastAPI Jinja2/HTMX) password-protected admin dashboard for tenant onboarding and document source syncing.
 
-Enable extension: `CREATE EXTENSION IF NOT EXISTS vector;`
+---
+
+## 3. Multi-Tenant Database Schema (PostgreSQL + pgvector)
 
 ### Table 1: `tenants`
-Stores client configuration, branding, and custom business rules.
-* `id`: `UUID` (Primary Key, default `uuid4`)
-* `slug`: `VARCHAR(64)` (Unique, Indexed — e.g., `"heritage-empowered"`, `"demo-clinic"`)
-* `business_name`: `VARCHAR(255)` (Not Null)
-* `system_prompt`: `TEXT` (Custom persona, tone, and hard guardrails—e.g., pricing/discount rules)
-* `widget_primary_color`: `VARCHAR(16)` (Default `"#4F46E5"`)
-* `welcome_message`: `TEXT` (Default `"Hi! How can I help you today?"`)
-* `alert_email`: `VARCHAR(255)` (Nullable — receives SES lead notifications)
-* `alert_phone`: `VARCHAR(32)` (Nullable — receives SNS SMS alerts)
-* `calendar_url`: `VARCHAR(512)` (Nullable — booking link returned by tool when requested)
-* `is_active`: `BOOLEAN` (Default `True`)
-* `created_at`: `TIMESTAMPTZ` (Default `now()`)
+Stores per-client configuration and custom business rules (the 20% customization layer).
+- `id`: `UUID` (PK)
+- `slug`: `VARCHAR(100)` (Unique, indexed — e.g., `heritage-empowered`, `acme-dental`)
+- `business_name`: `VARCHAR(255)`
+- `system_prompt`: `TEXT` (Tone, greeting style, custom business/booking rules)
+- `alert_email`: `VARCHAR(255)`
+- `alert_phone`: `VARCHAR(50)` (Nullable)
+- `calendar_url`: `VARCHAR(500)` (Nullable — e.g., Calendly/Cal.com link)
+- `allowed_origins`: `TEXT[]` (CORS whitelist per client domain)
+- `is_active`: `BOOLEAN` (Default `true`)
+- `created_at`: `TIMESTAMPTZ`
 
 ### Table 2: `sources`
-Tracks distinct knowledge documents per tenant so individual files/pages can be updated or deleted independently.
-* `id`: `UUID` (Primary Key, default `uuid4`)
-* `tenant_id`: `UUID` (Foreign Key -> `tenants.id` ON DELETE CASCADE, Indexed)
-* `title`: `VARCHAR(255)` (e.g., `"2027_HBCU_Tour_Packet.pdf"`, `"Website: /tours"`)
-* `source_type`: `ENUM('pdf', 'url', 'manual_rule')`
-* `source_uri`: `TEXT` (S3 object key for PDFs, source URL for web pages, or null for manual rules)
-* `status`: `ENUM('processing', 'ready', 'failed')` (Default `'processing'`)
-* `chunk_count`: `INTEGER` (Default `0`)
-* `last_synced_at`: `TIMESTAMPTZ` (Default `now()`)
+Tracks distinct knowledge documents per client so updating one document never wipes others.
+- `id`: `UUID` (PK)
+- `tenant_id`: `UUID` (FK -> `tenants.id` ON DELETE CASCADE, indexed)
+- `title`: `VARCHAR(255)` (e.g., `2027_Pricing_Sheet.pdf`, `Homepage_FAQ`, `Custom_Booking_Rules`)
+- `source_type`: `VARCHAR(50)` (`pdf`, `url`, `manual_rule`)
+- `s3_key`: `VARCHAR(500)` (Nullable — e.g., `tenants/{slug}/{source_id}.pdf`)
+- `source_url`: `VARCHAR(500)` (Nullable)
+- `raw_text`: `TEXT` (Extracted/stored text for easy inspection/re-sync)
+- `last_synced_at`: `TIMESTAMPTZ`
 
 ### Table 3: `knowledge_chunks`
-Stores chunked text and 1536-dimension embeddings scoped to both `tenant_id` and `source_id`.
-* `id`: `UUID` (Primary Key, default `uuid4`)
-* `tenant_id`: `UUID` (Foreign Key -> `tenants.id` ON DELETE CASCADE, Indexed)
-* `source_id`: `UUID` (Foreign Key -> `sources.id` ON DELETE CASCADE, Indexed)
-* `chunk_index`: `INTEGER`
-* `content`: `TEXT` (Not Null)
-* `embedding`: `vector(1536)` (IVFFlat or HNSW cosine index)
-* `created_at`: `TIMESTAMPTZ` (Default `now()`)
+Stores chunked text + vector embeddings for semantic retrieval.
+- `id`: `UUID` (PK)
+- `tenant_id`: `UUID` (FK -> `tenants.id` ON DELETE CASCADE, indexed)
+- `source_id`: `UUID` (FK -> `sources.id` ON DELETE CASCADE, indexed)
+- `chunk_index`: `INTEGER`
+- `content`: `TEXT`
+- `embedding`: `vector(1536)` (HNSW or IVFFlat cosine index)
+- `created_at`: `TIMESTAMPTZ`
 
 ### Table 4: `leads`
-Stores visitor contact details captured via LLM tool calls.
-* `id`: `UUID` (Primary Key, default `uuid4`)
-* `tenant_id`: `UUID` (Foreign Key -> `tenants.id` ON DELETE CASCADE, Indexed)
-* `visitor_name`: `VARCHAR(255)`
-* `visitor_email`: `VARCHAR(255)` (Nullable)
-* `visitor_phone`: `VARCHAR(64)` (Nullable)
-* `inquiry_summary`: `TEXT`
-* `conversation_history`: `JSONB`
-* `notification_sent`: `BOOLEAN` (Default `False`)
-* `created_at`: `TIMESTAMPTZ` (Default `now()`)
+Stores every lead captured by the AI agent tool-calling loop.
+- `id`: `UUID` (PK)
+- `tenant_id`: `UUID` (FK -> `tenants.id` ON DELETE CASCADE, indexed)
+- `visitor_name`: `VARCHAR(255)`
+- `visitor_contact`: `VARCHAR(255)` (Email or phone)
+- `inquiry_summary`: `TEXT`
+- `notified_via_aws`: `BOOLEAN` (Default `false`)
+- `created_at`: `TIMESTAMPTZ`
 
 ---
 
-## 4. API Specification (FastAPI)
+## 4. Core API Endpoints
 
-### Public Endpoints (CORS enabled for client domains; rate-limited)
-1. **`GET /api/v1/widget/config/{tenant_slug}`**
-   * Returns public widget config: `business_name`, `widget_primary_color`, `welcome_message`.
-2. **`POST /api/v1/chat`**
-   * **Request:** `{ "tenant_slug": "demo-clinic", "session_id": "uuid", "messages": [{"role": "user", "content": "..."}] }`
-   * **Flow:**
-     1. Resolve `tenant_id` from `tenant_slug` (reject if inactive).
-     2. Embed the latest user query and run top-5 cosine similarity search on `knowledge_chunks` WHERE `tenant_id = :tenant_id`.
-     3. Construct system prompt combining `tenant.system_prompt`, strict grounding instructions (never hallucinate prices/policies not in context), and retrieved chunks.
-     4. Call LLM with two registered tools:
-        * `capture_lead(visitor_name: str, visitor_email: str | None, visitor_phone: str | None, inquiry_summary: str)` -> Inserts row into `leads` and triggers `aws_notify.send_lead_alert()` via `boto3` (SES/SNS).
-        * `get_booking_link()` -> Returns `tenant.calendar_url` if configured.
-     5. Return `{ "reply": "...", "lead_captured": bool }`.
+### Public Widget Endpoints
+- `GET /health`: Health check for Docker & AWS ALB target groups.
+- `GET /v1/widget/config/{tenant_slug}`: Returns public widget metadata (`business_name`, welcome message, theme color) after validating `Origin` header.
+- `POST /v1/chat`:
+  - **Input:** `{ "tenant_slug": str, "messages": [{"role": "user"|"assistant", "content": str}] }`
+  - **Flow:**
+    1. Resolve `tenant` by `slug` (reject if inactive or invalid origin).
+    2. Embed latest user query -> run cosine similarity search in `knowledge_chunks` **strictly filtered by `WHERE tenant_id = :tenant_id`** (top 5 chunks).
+    3. Call LLM with `tenant.system_prompt` + retrieved chunks + tool definitions (`capture_lead`, `get_booking_link`).
+    4. If `capture_lead` is invoked by the model: insert row into `leads`, trigger `aws_notify.send_lead_alert()` via `boto3` SES, and return confirmation message to visitor.
 
-### Admin Endpoints (Protected via `Authorization: Bearer <ADMIN_JWT_TOKEN>`)
-1. **`POST /api/v1/admin/login`** — Validates admin credentials and returns JWT.
-2. **`GET / POST / PATCH /api/v1/admin/tenants`** — Create/update tenant settings, prompts, and alert contacts.
-3. **`GET /api/v1/admin/tenants/{tenant_id}/sources`** — List all knowledge sources and sync statuses.
-4. **`POST /api/v1/admin/tenants/{tenant_id}/sources/pdf`** — Multipart upload: saves raw PDF to AWS S3 (`boto3`), extracts text via `pypdf`, chunks (~500 chars, 80-char overlap), embeds, and inserts into `knowledge_chunks`.
-5. **`POST /api/v1/admin/tenants/{tenant_id}/sources/url`** — Fetches URL via `httpx` + `BeautifulSoup`, cleans boilerplate tags (`nav`, `footer`, `script`), chunks, embeds, and saves.
-6. **`POST /api/v1/admin/tenants/{tenant_id}/sources/rule`** — Saves raw custom rule text as a `manual_rule` source and embeds it.
-7. **`DELETE / PUT /api/v1/admin/sources/{source_id}`** — Deletes `sources` row (cascading to `knowledge_chunks`) or re-syncs updated content cleanly.
-8. **`GET /api/v1/admin/tenants/{tenant_id}/leads`** — Lists captured leads with conversation transcripts.
+### Protected Admin Endpoints (`X-Admin-Key` Header)
+- `POST /v1/admin/tenants`: Create or update a client tenant and custom rules.
+- `POST /v1/admin/tenants/{tenant_id}/sources/upload`: Upload a PDF/TXT file -> store in S3 (`boto3`) -> extract text (`pypdf`) -> chunk (~400 tokens, 50 overlap) -> embed -> replace chunks for that `source_id`.
+- `POST /v1/admin/tenants/{tenant_id}/sources/url`: Fetch and clean text from a client webpage URL (`httpx` + `beautifulsoup4`) -> chunk -> embed -> replace chunks for that `source_id`.
+- `POST /v1/admin/tenants/{tenant_id}/sources/rule`: Save/update plain-text custom business rules -> chunk -> embed -> replace chunks for that `source_id`.
+- `DELETE /v1/admin/sources/{source_id}`: Delete source from DB (cascades chunks) and delete S3 object if present.
 
 ---
 
-## 5. Weekend Build Milestones (Execution Order)
-* **Milestone 1 (Local Infra & DB):** `docker-compose.yml` running `pgvector/pgvector:pg16` + FastAPI skeleton + SQLAlchemy models + Alembic migrations.
-* **Milestone 2 (RAG Ingestion & `boto3` S3):** Build `rag.py` chunking/embedding pipeline and `aws_storage.py` S3 upload (with local filesystem fallback when `AWS_ENV=local`).
-* **Milestone 3 (Agent Loop & `boto3` Alerts):** Build `agent.py` with OpenAI/Anthropic tool calling (`capture_lead`, `get_booking_link`) and `aws_notify.py` (SES email / SNS SMS with console log fallback locally).
-* **Milestone 4 (React Widget & Admin UI):** Build `/widget` IIFE bundle (`ChatWidget.tsx`) and `/admin` source/lead manager.
-* **Milestone 5 (Containerize & AWS Deploy):** Write production `backend/Dockerfile`, push to Amazon ECR, and deploy to AWS ECS Fargate connected to RDS PostgreSQL + S3.
+## 5. Incremental Build Milestones (Weekend Execution Plan)
+1. **Milestone 1 — Local Infra & DB:** Scaffold monorepo, `docker-compose.yml` (`pgvector/pgvector:pg16`), `.env.example`, FastAPI skeleton, async SQLAlchemy models, Alembic migrations, and `/health`.
+2. **Milestone 2 — Document Ingestion & RAG Pipeline:** Implement `STORAGE_BACKEND=local|s3`, PDF/URL/manual-rule chunking + embedding, and `POST /v1/admin/.../sources/*` endpoints with clean wipe-and-replace per `source_id`.
+3. **Milestone 3 — Agent Tool-Calling & AWS Alerts:** Implement `POST /v1/chat` with `pgvector` cosine retrieval, `capture_lead` tool loop, and `NOTIFY_BACKEND=console|ses` via `boto3`.
+4. **Milestone 4 — Embeddable React Widget & Admin UI:** Build Shadow DOM `<script>` chat widget + lightweight admin dashboard for managing tenants and syncing sources.
+5. **Milestone 5 — Production Dockerfile & AWS ECS Fargate Deployment:** Multi-stage lean Dockerfile, ECR push, RDS `db.t4g.micro` setup, IAM Task Role, and cost-optimized ECS Fargate deployment guide/IaC.
