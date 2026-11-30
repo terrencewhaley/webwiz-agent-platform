@@ -1,0 +1,30 @@
+# Local development infrastructure (Milestone 1).
+#
+# Only Postgres + pgvector runs here; the FastAPI app runs on the host via
+# `uv run uvicorn ...` for a fast edit/reload loop. The production image
+# (multi-stage python:3.12-slim) arrives in Milestone 5.
+#
+# Mirrors production: PostgreSQL 16 on RDS db.t4g.micro with the `vector`
+# extension enabled — no separate managed vector database.
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: webwiz-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-webwiz}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-webwiz_local_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-webwiz}
+    ports:
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
