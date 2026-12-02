@@ -11,12 +11,12 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=(_REPO_ROOT / ".env", ".env"),
+        env_file=(REPO_ROOT / ".env", ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
@@ -36,9 +36,24 @@ class Settings(BaseSettings):
     notify_backend: Literal["console", "ses"] = "console"
     ses_from_email: str = ""
 
+    # openai -> real embeddings | fake -> deterministic hash vectors (tests/offline dev)
+    embedding_backend: Literal["openai", "fake"] = "openai"
     openai_api_key: str = ""
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = 1536
+
+    # Ingestion guardrails
+    max_upload_mb: int = 10
+    url_fetch_timeout_s: float = 10.0
+    url_fetch_max_mb: int = 5
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def url_fetch_max_bytes(self) -> int:
+        return self.url_fetch_max_mb * 1024 * 1024
 
 
 @lru_cache
