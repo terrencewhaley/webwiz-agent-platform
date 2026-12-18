@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Wiz Dev Console</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f5f9; --panel: #ffffff; --fg: #1b2230; --muted: #66708a; --line: #d9deea;
+  --accent: #2552c9; --accent-fg: #ffffff; --good: #15803d; --warn: #b45309; --bad: #b91c1c;
+  --warn-bg: #fdf3e3; --bad-bg: #fde8e8; --bubble-user: #e4ebfb; --bubble-bot: #eef1f6;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #0f131b; --panel: #182030; --fg: #e5e9f2; --muted: #98a2b8; --line: #2a3347;
+  --accent: #7d9cf5; --accent-fg: #0f131b; --good: #4ade80; --warn: #fbbf24; --bad: #f87171;
+  --warn-bg: #33290f; --bad-bg: #3a1a1a; --bubble-user: #223052; --bubble-bot: #212a3d;
+} }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.top { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top label { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.badge { font: 600 11px var(--mono); letter-spacing: .06em; padding: 2px 8px; border-radius: 99px; color: var(--warn); border: 1px solid var(--warn); }
+.muted { color: var(--muted); }
+input, select, textarea, button { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+button { cursor: pointer; background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+button.ghost { background: transparent; color: var(--fg); border-color: var(--line); font-weight: 400; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 16px; align-items: start; }
+@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+h2, h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.tabs button { background: transparent; color: var(--fg); border-color: var(--line); font-weight: 400; }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 600; }
+form.stack { display: grid; gap: 8px; }
+form.stack textarea { min-height: 70px; resize: vertical; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; min-width: 0; }
+.sources { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.sources li { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); }
+.sources li strong { color: var(--fg); font-weight: 600; overflow-wrap: anywhere; }
+#log { height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px; margin-bottom: 10px; }
+.bubble { max-width: 88%; padding: 8px 12px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble.user { align-self: flex-end; background: var(--bubble-user); }
+.bubble.assistant { align-self: flex-start; background: var(--bubble-bot); }
+.bubble.error { align-self: stretch; background: var(--bad-bg); color: var(--bad); font: 12px var(--mono); max-width: 100%; }
+.bubble.note { align-self: center; color: var(--good); font-size: 12px; background: transparent; }
+.status { min-height: 1.5em; font-size: 13px; }
+.status.err { color: var(--bad); } .status.ok { color: var(--good); }
+.banner { padding: 8px 12px; border-radius: 8px; margin-bottom: 12px; background: var(--warn-bg); color: var(--warn); }
+.xsec { border-top: 1px solid var(--line); padding: 12px 0; }
+.xsec:first-of-type { border-top: 0; padding-top: 0; }
+.kv { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12px var(--mono); }
+.kv b { color: var(--muted); font-weight: 400; }
+.chunk { margin-bottom: 10px; }
+.chunk-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.score { margin-left: auto; font: 600 13px var(--mono); }
+.bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 4px 0; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+pre { margin: 6px 0 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; }
+details > summary { cursor: pointer; color: var(--muted); }
+.call { border-left: 3px solid var(--accent); padding-left: 10px; margin-bottom: 10px; }
+.tool { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; margin-top: 6px; }
+.tool .name { font: 600 12px var(--mono); }
+.tool .err { color: var(--bad); }
+progress { width: 100%; height: 10px; }
+.empty { color: var(--muted); padding: 20px 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <strong>Web Wiz Dev Console</strong><span class="badge">DEBUG</span>
+  <label>Admin key <input id="adminKey" type="password" autocomplete="off" placeholder="X-Admin-Key" size="18"></label>
+  <button id="connect" type="button">Connect</button>
+  <label>Client <select id="tenant"></select></label>
+  <span id="status" class="status muted"></span>
+</header>
+
+<main class="split">
+  <section>
+    <div class="card">
+      <h2>New client</h2>
+      <form id="form-tenant" class="stack">
+        <div class="row">
+          <input id="t-slug" placeholder="slug, e.g. acme-dental" required minlength="2" maxlength="100" pattern="[a-z0-9]+(-[a-z0-9]+)*" title="lowercase letters, numbers and single dashes">
+          <input id="t-name" placeholder="Business name" required maxlength="255">
+        </div>
+        <input id="t-email" type="email" placeholder="Owner's alert email" required maxlength="255">
+        <textarea id="t-prompt" placeholder="Instructions for the bot: tone, booking rules (optional)"></textarea>
+        <button>Create client</button>
+      </form>
+      <div id="tenantStatus" class="status"></div>
+    </div>
+
+    <div class="card">
+      <h2>Add knowledge</h2>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="rule" aria-selected="true">Rule</button>
+        <button type="button" role="tab" data-tab="url" aria-selected="false">Web page</button>
+        <button type="button" role="tab" data-tab="file" aria-selected="false">File</button>
+      </div>
+      <form id="form-rule" class="stack" data-panel="rule">
+        <input id="rule-title" placeholder="Title (e.g. Hours)" required maxlength="255">
+        <textarea id="rule-content" placeholder="Open Monday to Friday, 9am to 5pm." required></textarea>
+        <button>Save rule</button>
+      </form>
+      <form id="form-url" class="stack" data-panel="url" hidden>
+        <input id="url-url" type="url" placeholder="https://example.com/faq" required>
+        <input id="url-title" placeholder="Title (optional)" maxlength="255">
+        <button>Fetch page</button>
+      </form>
+      <form id="form-file" class="stack" data-panel="file" hidden>
+        <input id="file-file" type="file" accept=".pdf,.txt,.md" required>
+        <button>Upload</button>
+      </form>
+      <div id="ingestStatus" class="status"></div>
+      <ul id="sources" class="sources"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Chat <span class="muted" id="chatWho"></span></h2>
+      <div id="log" aria-live="polite"></div>
+      <form id="chatForm" class="row">
+        <input id="msg" placeholder="Ask something a visitor would ask..." autocomplete="off" required maxlength="4000">
+        <button id="send">Send</button>
+        <button id="reset" class="ghost" type="button">New chat</button>
+      </form>
+    </div>
+  </section>
+
+  <aside class="card">
+    <h2>Agent X-Ray</h2>
+    <div id="xray"><div class="empty">Send a message to see what happened behind the scenes: which chunks were found, exactly what Claude received, any tool calls, and what it cost.</div></div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  // Build DOM safely: text always goes in as text nodes, never as HTML.
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'class') el.className = v; else el.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) {
+      if (kid == null || kid === false) continue;
+      el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    }
+    return el;
+  }
+
+  const state = { tenants: [], history: [], totals: zeroTotals() };
+  function zeroTotals() { return { inTok: 0, outTok: 0, cost: 0, costKnown: true, replies: 0 }; }
+
+  const money = (v) => v == null ? 'n/a' : '$' + v.toFixed(v < 0.01 ? 5 : 4);
+  const tenant = () => state.tenants.find((t) => t.id === $('tenant').value);
+
+  function setStatus(text, kind) {
+    const el = $('status'); el.textContent = text || ''; el.className = 'status ' + (kind || 'muted');
+  }
+
+  async function api(path, { method = 'GET', json, form } = {}) {
+    const headers = { 'X-Admin-Key': $('adminKey').value.trim() };
+    let body;
+    if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json); }
+    if (form) body = form;
+    const res = await fetch(path, { method, headers, body });
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* e.g. 204 No Content */ }
+    if (!res.ok) {
+      const d = data && data.detail;
+      throw new Error(res.status + ': ' + (typeof d === 'string' ? d : JSON.stringify(d ?? data)));
+    }
+    return data;
+  }
+
+  // ---- Clients and sources ----
+  function renderTenants(selectId) {
+    const sel = $('tenant');
+    if (!state.tenants.length) {
+      sel.replaceChildren(h('option', { value: '' }, 'No clients yet: create one below'));
+      return;
+    }
+    sel.replaceChildren(...state.tenants.map((t) => h('option', { value: t.id }, t.business_name + ' (' + t.slug + ')')));
+    if (selectId) sel.value = selectId;
+  }
+
+  async function connect() {
+    try { sessionStorage.setItem('devAdminKey', $('adminKey').value.trim()); } catch (e) { /* private mode */ }
+    try {
+      state.tenants = await api('/v1/admin/tenants');
+      renderTenants();
+      setStatus(state.tenants.length ? 'Connected' : 'Connected. No clients yet: create one with "New client" below.', 'ok');
+      await onTenantChange();
+    } catch (e) { setStatus(e.message, 'err'); }
+  }
+
+  async function onTenantChange() {
+    resetChat();
+    const t = tenant();
+    $('chatWho').textContent = t ? '· ' + t.slug : '';
+    await loadSources();
+  }
+
+  async function loadSources() {
+    const t = tenant(); const list = $('sources'); list.replaceChildren();
+    if (!t) return;
+    try {
+      const sources = await api('/v1/admin/tenants/' + t.id + '/sources');
+      if (!sources.length) list.append(h('li', {}, 'No documents yet.'));
+      for (const s of sources) list.append(h('li', {}, h('strong', {}, s.title), h('span', {}, s.source_type + ' · ' + s.chunk_count + ' chunk(s)')));
+    } catch (e) { list.append(h('li', {}, e.message)); }
+  }
+
+  async function ingest(path, options) {
+    const t = tenant(); const out = $('ingestStatus');
+    if (!t) { out.textContent = 'Pick a client first.'; out.className = 'status err'; return; }
+    out.textContent = 'Working...'; out.className = 'status muted';
+    try {
+      const r = await api('/v1/admin/tenants/' + t.id + '/sources/' + path, options);
+      out.textContent = '"' + r.source.title + '": ' + r.chunk_count + ' chunk(s), ' + (r.created ? 'created' : 're-synced');
+      out.className = 'status ok';
+      await loadSources();
+    } catch (e) { out.textContent = e.message; out.className = 'status err'; }
+  }
+
+  // ---- Chat ----
+  function bubble(kind, text) {
+    const log = $('log'); log.append(h('div', { class: 'bubble ' + kind }, text)); log.scrollTop = log.scrollHeight;
+  }
+
+  function resetChat() {
+    state.history = []; state.totals = zeroTotals();
+    $('log').replaceChildren();
+    $('xray').replaceChildren(h('div', { class: 'empty' }, 'Send a message to see what happened behind the scenes.'));
+  }
+
+  async function send(text) {
+    const t = tenant();
+    if (!t) { setStatus('Connect and pick a client first.', 'err'); return; }
+    state.history.push({ role: 'user', content: text }); bubble('user', text);
+    $('send').disabled = true;
+    try {
+      const data = await api('/v1/chat', { method: 'POST', json: { tenant_slug: t.slug, messages: state.history } });
+      state.history.push({ role: 'assistant', content: data.reply }); bubble('assistant', data.reply);
+      if (data.lead_captured) bubble('note', 'Lead captured');
+      if (data.trace) { addTotals(data.trace); renderTrace(data.trace); }
+      else $('xray').replaceChildren(h('div', { class: 'banner' }, 'No trace in the response. Check DEBUG=true and that the admin key above is correct.'));
+    } catch (e) {
+      state.history.pop();  // keep the history valid so the next message works
+      bubble('error', e.message);
+    } finally { $('send').disabled = false; $('msg').focus(); }
+  }
+
+  function addTotals(tr) {
+    const u = tr.usage.this_message; const tot = state.totals;
+    tot.inTok += u.input_tokens; tot.outTok += u.output_tokens; tot.replies += 1;
+    if (u.cost_usd == null) tot.costKnown = false; else tot.cost += u.cost_usd;
+  }
+
+  // ---- X-Ray ----
+  const section = (title, ...content) => h('div', { class: 'xsec' }, h('h3', {}, title), ...content);
+  const kv = (pairs) => h('div', { class: 'kv' }, pairs.map(([k, v]) => h('span', {}, h('b', {}, k + ' '), v)));
+
+  function renderTrace(tr) {
+    const root = $('xray'); root.replaceChildren();
+    if (tr.retrieval.embedding_backend === 'fake') {
+      root.append(h('div', { class: 'banner' }, 'Fake embeddings: similarity scores are meaningless. Set EMBEDDING_BACKEND=openai in .env and re-add your documents for real retrieval.'));
+    }
+    const tm = tr.timings_ms;
+    root.append(section('Timings (ms)', kv([['embed', tm.embed_question], ['search', tm.vector_search], ['claude', tm.llm_total], ['total', tm.total]])));
+
+    const r = tr.retrieval;
+    root.append(section('Retrieved chunks (top ' + r.k + ') for: "' + r.query + '"',
+      r.chunks.length ? r.chunks.map((c) => h('div', { class: 'chunk' },
+        h('div', { class: 'chunk-head' }, '#' + c.rank, h('strong', {}, c.source_title), h('span', { class: 'muted' }, 'chunk ' + c.chunk_index), h('span', { class: 'score' }, c.similarity.toFixed(3))),
+        h('div', { class: 'bar' }, h('i', { style: 'width:' + Math.round(Math.max(0, Math.min(1, c.similarity)) * 100) + '%' })),
+        h('details', {}, h('summary', {}, c.content.slice(0, 90) + (c.content.length > 90 ? '...' : '')), h('pre', {}, c.content))))
+      : h('div', { class: 'muted' }, 'No chunks found. Does this client have any documents?')));
+
+    root.append(section('What Claude received (' + tr.prompt.model + ')',
+      h('details', {}, h('summary', {}, 'System prompt (' + tr.prompt.system_prompt.length + ' characters)'), h('pre', {}, tr.prompt.system_prompt)),
+      h('details', {}, h('summary', {}, 'Messages (' + tr.prompt.messages.length + ')'), h('pre', {}, JSON.stringify(tr.prompt.messages, null, 2)))));
+
+    root.append(section('Claude calls and tools', tr.llm_calls.map((c) => h('div', { class: 'call' },
+      kv([['step', c.step], ['stop', c.stop_reason], ['in', c.input_tokens], ['out', c.output_tokens], ['cost', money(c.cost_usd)], ['ms', c.duration_ms]]),
+      c.tool_calls.length ? c.tool_calls.map((tc) => h('div', { class: 'tool' },
+        h('div', { class: 'name' }, tc.name + '(...)'),
+        h('pre', {}, JSON.stringify(tc.arguments, null, 2)),
+        tc.error ? h('div', { class: 'err' }, 'Error: ' + tc.error) : h('pre', {}, 'result: ' + JSON.stringify(tc.result, null, 2))))
+        : h('div', { class: 'muted' }, 'No tool calls')))));
+
+    const u = tr.usage; const tot = state.totals; const m = u.tenant_month;
+    root.append(section('Usage and cost',
+      kv([['this message', u.this_message.input_tokens + ' in / ' + u.this_message.output_tokens + ' out · ' + money(u.this_message.cost_usd)]]),
+      kv([['this conversation', tot.replies + ' repl' + (tot.replies === 1 ? 'y' : 'ies') + ' · ' + tot.inTok + ' in / ' + tot.outTok + ' out · ' + (tot.costKnown ? money(tot.cost) : 'n/a')]]),
+      h('div', { class: 'muted', style: 'margin-top:8px' }, 'Client plan this month: ' + m.replies_used + ' of ' + m.reply_limit + ' replies'),
+      h('progress', { max: String(m.reply_limit || 1), value: String(Math.min(m.replies_used, m.reply_limit || 1)) }),
+      h('div', { class: 'muted', style: 'margin-top:8px' }, u.pricing.input_per_million_usd == null ? u.pricing.note
+        : '$' + u.pricing.input_per_million_usd + ' in / $' + u.pricing.output_per_million_usd + ' out per million tokens (' + u.pricing.model + '). ' + u.pricing.note)));
+
+    root.append(h('details', {}, h('summary', {}, 'Raw trace JSON'), h('pre', {}, JSON.stringify(tr, null, 2))));
+  }
+
+  // ---- Wiring ----
+  $('connect').addEventListener('click', connect);
+  $('tenant').addEventListener('change', onTenantChange);
+  $('reset').addEventListener('click', resetChat);
+  $('form-tenant').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const out = $('tenantStatus');
+    const json = { slug: $('t-slug').value.trim(), business_name: $('t-name').value.trim(), alert_email: $('t-email').value.trim() };
+    if ($('t-prompt').value.trim()) json.system_prompt = $('t-prompt').value.trim();
+    out.textContent = 'Working...'; out.className = 'status muted';
+    try {
+      const created = await api('/v1/admin/tenants', { method: 'POST', json });
+      state.tenants = await api('/v1/admin/tenants');
+      renderTenants(created.id);
+      out.textContent = 'Saved "' + created.business_name + '". Now add some knowledge below, then chat.'; out.className = 'status ok';
+      ev.target.reset();
+      await onTenantChange();
+    } catch (e) { out.textContent = e.message + ' (is the admin key above correct?)'; out.className = 'status err'; }
+  });
+  $('chatForm').addEventListener('submit', (ev) => {
+    ev.preventDefault(); const text = $('msg').value.trim(); if (!text) return; $('msg').value = ''; send(text);
+  });
+  $('form-rule').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    ingest('rule', { method: 'POST', json: { title: $('rule-title').value, content: $('rule-content').value } });
+  });
+  $('form-url').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const json = { url: $('url-url').value }; if ($('url-title').value.trim()) json.title = $('url-title').value.trim();
+    ingest('url', { method: 'POST', json });
+  });
+  $('form-file').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const form = new FormData(); form.append('file', $('file-file').files[0]);
+    ingest('upload', { method: 'POST', form });
+  });
+  document.querySelectorAll('.tabs button').forEach((btn) => btn.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+    document.querySelectorAll('form[data-panel]').forEach((f) => { f.hidden = f.dataset.panel !== btn.dataset.tab; });
+  }));
+
+  try { const saved = sessionStorage.getItem('devAdminKey'); if (saved) { $('adminKey').value = saved; connect(); } } catch (e) { /* ignore */ }
+})();
+</script>
+</body>
+</html>

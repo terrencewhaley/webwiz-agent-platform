@@ -1,13 +1,14 @@
 """Ask Claude to write the reply to a website visitor.
 
-YOUR TURN: `generate_reply()` below is yours to write. Everything else in this
-file is done. Read docs/claude-api-cheatsheet.md first, then run:
+`generate_reply()` is yours (done). `generate_reply_with_tools()` at the bottom is
+your second exercise: the tool-calling loop. Read docs/tool-calling-cheatsheet.md,
+then run:
 
-    uv run pytest tests/test_llm.py -v        # red now, green when you're done
-    uv run python -m scripts.try_claude       # try it on the real API (needs a key)
+    uv run pytest tests/test_llm_tools.py -v   # shows "xfailed" until you start
 """
 
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 from anthropic import AsyncAnthropic
@@ -85,3 +86,75 @@ async def generate_reply(
             output_tokens=response.usage.output_tokens,
             stop_reason=response.stop_reason,
         )
+
+
+# --- Tool calling: your second exercise ---------------------------------------
+
+# A function the chat route gives you: run_tool("capture_lead", {...}) -> result dict.
+# It raises an exception (app.tools.ToolError) if the tool can't do its job.
+ToolRunner = Callable[[str, dict], Awaitable[dict]]
+
+
+@dataclass
+class ToolCall:
+    id: str  # Claude's id for this request, e.g. "toolu_01..."
+    name: str  # e.g. "capture_lead"
+    arguments: dict  # the JSON arguments Claude supplied
+    result: dict | None = None  # what the tool returned (None if it failed)
+    error: str | None = None  # the error message if it failed
+
+
+@dataclass
+class LLMStep:
+    """One round trip to Claude. A turn that uses a tool has two or more."""
+
+    step: int  # 1, 2, 3...
+    stop_reason: str | None  # "tool_use" means Claude wants a tool run; "end_turn" means done
+    input_tokens: int
+    output_tokens: int
+    duration_ms: int
+    tool_calls: list[ToolCall] = field(default_factory=list)
+
+
+@dataclass
+class TurnResult:
+    text: str  # the final reply for the visitor
+    steps: list[LLMStep]  # every round trip, for the usage log and the dev X-Ray
+
+
+async def generate_reply_with_tools(
+    client: AsyncAnthropic,
+    *,
+    model: str,
+    system_prompt: str,
+    messages: list[dict],
+    tools: list[dict],
+    run_tool: ToolRunner,
+    max_tokens: int = 16000,
+    max_steps: int = 5,
+) -> TurnResult:
+    """Let Claude use tools: call it, run any tool it asks for, repeat until it answers.
+
+    TODO(you): write this. The loop, in plain steps:
+      1. Copy `messages` into a new list (don't change the caller's list).
+      2. Up to `max_steps` times:
+         a. Call client.messages.create(...) as in generate_reply, but also pass
+            tools=tools. Time the call (time.perf_counter) for duration_ms.
+         b. Record an LLMStep with the stop_reason and token counts.
+         c. If stop_reason is not "tool_use": Claude is done. Join its text blocks
+            (as in generate_reply) and return TurnResult(text, steps).
+         d. Otherwise Claude wants tools run. Append Claude's turn to your list
+            EXACTLY as returned: {"role": "assistant", "content": response.content}.
+            (Don't filter out its thinking blocks; they must go back unchanged.)
+         e. For each block with block.type == "tool_use": await run_tool(block.name,
+            block.input). Record a ToolCall on the step (id=block.id). If run_tool
+            raises, record the error and tell Claude (see f).
+         f. Send ALL the results back in ONE new user message whose content is a list of
+            {"type": "tool_result", "tool_use_id": block.id, "content": <json string>,
+             "is_error": True/False}. Use json.dumps for the content.
+      3. If you run out of steps, return TurnResult with a polite fallback text.
+
+    See docs/tool-calling-cheatsheet.md. The tests in tests/test_llm_tools.py
+    check every one of these steps with a scripted fake Claude.
+    """
+    raise NotImplementedError("Your turn! See docs/tool-calling-cheatsheet.md")

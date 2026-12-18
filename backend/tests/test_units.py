@@ -80,9 +80,10 @@ async def test_fake_embedder_is_deterministic_unit_vectors() -> None:
 def test_docs_prefill_examples_are_valid_and_have_no_fake_source_id() -> None:
     """The /docs 'Try it out' box pre-fills these. A bogus source_id there makes
     the server answer 'Source not found'; a bad origin makes it answer 422."""
+    from app.chat_schemas import ChatRequest
     from app.schemas import RuleSourceIn, TenantUpsert, UrlSourceIn
 
-    for model in (TenantUpsert, UrlSourceIn, RuleSourceIn):
+    for model in (TenantUpsert, UrlSourceIn, RuleSourceIn, ChatRequest):
         examples = model.model_json_schema()["examples"]
         assert examples, f"{model.__name__} has no docs example"
         for example in examples:

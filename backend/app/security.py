@@ -17,15 +17,21 @@ INSECURE_ADMIN_KEYS = {"", "change-me"}
 _admin_key_header = APIKeyHeader(name="X-Admin-Key", auto_error=False)
 
 
-async def require_admin_key(x_admin_key: str | None = Security(_admin_key_header)) -> None:
-    """FastAPI dependency guarding /v1/admin/*.
+def is_valid_admin_key(candidate: str | None) -> bool:
+    """True if `candidate` is the configured admin key.
 
     `secrets.compare_digest` takes the same time whether the first or last
     character differs, so attackers can't guess the key byte-by-byte by
     measuring response times (a plain `==` short-circuits).
     """
-    expected = get_settings().admin_api_key
-    if not x_admin_key or not secrets.compare_digest(x_admin_key.encode(), expected.encode()):
+    if not candidate:
+        return False
+    return secrets.compare_digest(candidate.encode(), get_settings().admin_api_key.encode())
+
+
+async def require_admin_key(x_admin_key: str | None = Security(_admin_key_header)) -> None:
+    """FastAPI dependency guarding /v1/admin/*."""
+    if not is_valid_admin_key(x_admin_key):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or missing X-Admin-Key")
 
 

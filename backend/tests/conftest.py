@@ -39,6 +39,14 @@ os.environ.update(
     STORAGE_BACKEND="local",
     LOCAL_STORAGE_DIR=_STORAGE_DIR,
     ADMIN_API_KEY="test-admin-key",
+    # Pinned so a developer's own .env (DEBUG=true, a real model, real keys) can't
+    # change test behavior or let a test call a real API.
+    DEBUG="false",
+    ENABLE_TOOLS="false",
+    CHAT_MODEL="claude-opus-5-5",
+    NOTIFY_BACKEND="console",
+    ANTHROPIC_API_KEY="",
+    OPENAI_API_KEY="",
 )
 
 ADMIN_HEADERS = {"X-Admin-Key": "test-admin-key"}

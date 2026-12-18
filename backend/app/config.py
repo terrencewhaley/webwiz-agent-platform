@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     chat_model: str = "claude-opus-5-5"
 
+    # Dev tools: the /dev console and the "trace" attached to /v1/chat responses.
+    # Off unless DEBUG=true. main.py refuses to start with it on outside local/test.
+    debug: bool = False
+    # Let Claude call tools (capture_lead, get_booking_link). Turn this on once you
+    # have implemented generate_reply_with_tools() in llm.py.
+    enable_tools: bool = False
+
     # Ingestion guardrails
     max_upload_mb: int = 10
     url_fetch_timeout_s: float = 10.0

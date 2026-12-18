@@ -31,6 +31,7 @@ This is **retrieval-augmented generation (RAG)**: the model never searches anyth
 - **Swappable backends (strategy pattern).** Storage (`local` or S3), embeddings (`openai` or a free `fake` for offline tests) and alerts (`console` or SES) are chosen by environment variable. The same code runs on a laptop and on AWS, and the test suite needs no cloud account or API key.
 - **Cost-first infrastructure.** One small Postgres with `pgvector` instead of a managed vector database, Fargate tasks in public subnets instead of a NAT gateway, and direct SDKs instead of an orchestration framework.
 - **Safe URL ingestion.** The web-page importer rejects internal and cloud-metadata addresses (SSRF), re-checks every redirect, and caps size and time.
+- **Developer console with an "Agent X-Ray".** With `DEBUG=true`, `/dev` serves a single-file page for chatting with any client's bot while watching what happened: retrieved chunks with similarity scores, the exact prompt Claude received, tool calls, token usage and cost. The trace is only returned to requests with a valid admin key, the page is a 404 in production, and the app refuses to start with debug on outside local/test.
 - **Usage metering and plan limits.** Every AI reply is logged with its token counts, and each client has a monthly reply limit, so pricing is based on measured cost.
 
 ## Tech stack
@@ -43,7 +44,7 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 |---|---|---|
 | 1 | Local infra, database schema, migrations, health check | Done |
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
-| 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits | In progress |
+| 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | In progress (tool-calling loop pending) |
 | 4 | Embeddable chat widget and admin dashboard | Planned |
 | 5 | Production Docker image, Terraform, ECS Fargate deployment | Planned |
 
@@ -58,6 +59,7 @@ cd backend
 uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app --reload  # API docs: http://localhost:8000/docs
+                                      # dev console (DEBUG=true): http://localhost:8000/dev
 uv run pytest                         # tests use an isolated webwiz_test database
 ```
 
@@ -66,7 +68,8 @@ uv run pytest                         # tests use an isolated webwiz_test databa
 ## Repository layout
 
 ```
-backend/app/api/          HTTP routes (health, admin)
+backend/app/api/          HTTP routes (health, admin, chat, dev console)
+backend/app/static/       dev console page (served only when DEBUG=true)
 backend/app/ingestion/    extract text, chunk, safe URL fetch, per-source replace
 backend/app/retrieval.py  tenant-scoped vector search
 backend/app/llm.py        Claude replies

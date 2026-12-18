@@ -57,3 +57,21 @@ async def test_search_respects_k(client) -> None:
             session, uuid.UUID(tenant["id"]), await query_vector("Rule number 1"), k=2
         )
     assert len(results) == 2 and results[0] == "Rule number 1"
+
+
+async def test_hits_carry_scores_and_titles_scoped_to_the_tenant(client) -> None:
+    from app.retrieval import search_chunk_hits
+
+    a = await create_tenant(client, "tenant-a")
+    b = await create_tenant(client, "tenant-b")
+    await add_rule(client, a["id"], "A's hours", "Open Monday to Friday")
+    await add_rule(client, b["id"], "B's secret title", "Open Monday to Friday")  # same text
+
+    async with SessionLocal() as session:
+        (hit,) = await search_chunk_hits(
+            session, uuid.UUID(a["id"]), await query_vector("Open Monday to Friday")
+        )
+    assert hit.source_title == "A's hours"  # never B's title
+    assert hit.content == "Open Monday to Friday"
+    assert abs(hit.similarity - 1.0) < 1e-3  # identical text -> identical meaning
+    assert hit.chunk_index == 0
