@@ -69,6 +69,10 @@ class Tenant(Base):
         ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # AI replies included in this client's plan per calendar month.
+    monthly_reply_limit: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("1000")
+    )
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -131,3 +135,24 @@ class Lead(Base):
         Boolean, nullable=False, server_default=text("false")
     )
     created_at: Mapped[datetime] = _created_at()
+
+
+class UsageEvent(Base):
+    """One AI reply: which model and how many tokens it used.
+
+    Counted per tenant per month to enforce plan limits, and kept as the factual
+    basis for billing and for judging which model size is worth its cost.
+    """
+
+    __tablename__ = "usage_events"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (Index("ix_usage_events_tenant_created", "tenant_id", "created_at"),)

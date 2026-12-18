@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-3-small"
     embedding_dim: int = 1536
 
+    # Chat replies (Milestone 3). The model is a plain setting so switching size
+    # (Haiku / Sonnet / Opus) to trade cost against quality is a one-line change.
+    anthropic_api_key: str = ""
+    chat_model: str = "claude-opus-5-5"
+
     # Ingestion guardrails
     max_upload_mb: int = 10
     url_fetch_timeout_s: float = 10.0

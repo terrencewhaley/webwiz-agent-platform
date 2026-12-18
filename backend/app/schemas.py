@@ -46,6 +46,7 @@ class TenantUpsert(BaseModel):
     alert_phone: str | None = Field(default=None, max_length=50)
     calendar_url: AnyHttpUrl | None = None
     allowed_origins: list[str] = Field(default_factory=list, max_length=20)
+    monthly_reply_limit: int = Field(default=1000, ge=0, le=1_000_000)
 
     @field_validator("allowed_origins")
     @classmethod
@@ -82,6 +83,7 @@ class TenantOut(BaseModel):
     calendar_url: str | None
     allowed_origins: list[str]
     is_active: bool
+    monthly_reply_limit: int
     created_at: datetime
 
 

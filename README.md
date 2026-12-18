@@ -1,0 +1,82 @@
+# Web Wiz Agent Platform
+
+A multi-tenant AI receptionist for small businesses. A client's website visitors chat with a bot that answers from **that client's own documents**, captures leads, and emails the business owner. One backend serves many clients, with each client's data kept strictly separate.
+
+Built by [The Web Wiz](https://thewebwiz.us) to run on AWS for under $30/month across 10+ clients.
+
+> **Status:** in active development, built one milestone at a time. See [Roadmap](#roadmap).
+
+## How it works
+
+```mermaid
+flowchart LR
+    V[Website visitor] --> W[Chat widget]
+    W --> C["/v1/chat"]
+    C -->|question| E[Embeddings API]
+    C -->|"top-5 similar chunks<br/>(this tenant only)"| DB[(Postgres + pgvector)]
+    C -->|"question + chunks"| L[Claude]
+    C -->|new lead| N[Email alert]
+    A[Admin] --> AD["/v1/admin"]
+    AD -->|"extract, chunk"| E
+    AD -->|"chunks + vectors"| DB
+    AD -->|original file| S[(File storage: local / S3)]
+```
+
+This is **retrieval-augmented generation (RAG)**: the model never searches anything itself. The server finds the most relevant slices of the client's documents with a vector similarity query, then passes only those to the model alongside the visitor's question.
+
+## Design decisions
+
+- **Strict multi-tenant isolation.** Every query on tenant data filters by `tenant_id`, including the vector search. Tests prove one tenant can't read, replace, or delete another's data.
+- **Source-scoped re-sync.** Updating one document deletes and re-inserts only that document's chunks, atomically, so the bot never sees a half-updated source.
+- **Swappable backends (strategy pattern).** Storage (`local` or S3), embeddings (`openai` or a free `fake` for offline tests) and alerts (`console` or SES) are chosen by environment variable. The same code runs on a laptop and on AWS, and the test suite needs no cloud account or API key.
+- **Cost-first infrastructure.** One small Postgres with `pgvector` instead of a managed vector database, Fargate tasks in public subnets instead of a NAT gateway, and direct SDKs instead of an orchestration framework.
+- **Safe URL ingestion.** The web-page importer rejects internal and cloud-metadata addresses (SSRF), re-checks every redirect, and caps size and time.
+- **Usage metering and plan limits.** Every AI reply is logged with its token counts, and each client has a monthly reply limit, so pricing is based on measured cost.
+
+## Tech stack
+
+Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvector · Anthropic API (replies) · OpenAI API (embeddings) · boto3 (S3, SES) · Docker · pytest. Planned: React + Tailwind widget in a Shadow DOM, Terraform, ECS Fargate, GitHub Actions.
+
+## Roadmap
+
+| # | Milestone | Status |
+|---|---|---|
+| 1 | Local infra, database schema, migrations, health check | Done |
+| 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
+| 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits | In progress |
+| 4 | Embeddable chat widget and admin dashboard | Planned |
+| 5 | Production Docker image, Terraform, ECS Fargate deployment | Planned |
+
+## Run it locally
+
+Requires Docker and [uv](https://docs.astral.sh/uv/).
+
+```bash
+cp .env.example .env                  # then edit as needed
+docker compose up -d --wait db        # Postgres 16 + pgvector
+cd backend
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload  # API docs: http://localhost:8000/docs
+uv run pytest                         # tests use an isolated webwiz_test database
+```
+
+`EMBEDDING_BACKEND=fake` (the default in `.env.example`) lets everything run without API keys.
+
+## Repository layout
+
+```
+backend/app/api/          HTTP routes (health, admin)
+backend/app/ingestion/    extract text, chunk, safe URL fetch, per-source replace
+backend/app/retrieval.py  tenant-scoped vector search
+backend/app/llm.py        Claude replies
+backend/app/storage.py    local / S3 file storage
+backend/app/embeddings.py OpenAI / fake embeddings
+backend/alembic/          database migrations
+backend/tests/            unit and integration tests
+docs/                     learning notes
+```
+
+## How this was built
+
+Developed with [Claude Code](https://claude.com/claude-code) as an AI pair-programmer, one milestone at a time. The author directs the architecture and verifies each milestone, and writes selected parts by hand (for example, the Claude API call in `llm.py`).
