@@ -8,12 +8,17 @@ from app.config import get_settings
 from app.db import get_session
 from app.models import Tenant
 from app.origins import origin_allowed
+from app.ratelimit import limit_widget_config
 from app.schemas import WidgetConfig
 
 router = APIRouter(tags=["widget"])
 
 
-@router.get("/v1/widget/config/{tenant_slug}", response_model=WidgetConfig)
+@router.get(
+    "/v1/widget/config/{tenant_slug}",
+    response_model=WidgetConfig,
+    dependencies=[Depends(limit_widget_config)],
+)
 async def widget_config(
     tenant_slug: str,
     response: Response,

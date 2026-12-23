@@ -53,6 +53,7 @@ from app.llm import (
 from app.models import Tenant
 from app.origins import origin_allowed
 from app.pricing import cost_usd, prices_for
+from app.ratelimit import limit_chat
 from app.retrieval import TOP_K, ChunkHit, search_chunk_hits
 from app.security import is_valid_admin_key
 from app.tools import TOOL_DEFINITIONS, ToolError, run_tool
@@ -205,7 +206,12 @@ def _build_trace(
     )
 
 
-@router.post("/v1/chat", response_model=ChatResponse, response_model_exclude_unset=True)
+@router.post(
+    "/v1/chat",
+    response_model=ChatResponse,
+    response_model_exclude_unset=True,
+    dependencies=[Depends(limit_chat)],
+)
 async def chat(
     body: ChatRequest,
     session: AsyncSession = Depends(get_session),

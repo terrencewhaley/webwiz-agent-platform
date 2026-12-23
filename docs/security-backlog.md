@@ -18,13 +18,14 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Uploads | Filenames sanitized; storage keys built from generated IDs, never user input | `test_units`, `test_admin_sources` |
 | Browser access | Per-client origin allow-list; CORS only on chat and widget config, never admin; exact-origin echo; no credentials | `test_widget` |
 | Output safety | Widget color validated as `#rrggbb` (it goes into CSS); dev page renders text only (no `innerHTML`) | `test_widget`, `test_dev` |
+| Abuse | Per-visitor rate limits on chat (20/min) and widget config (60/min): keyed by IP only so fake client names can't dodge it, bounded memory, `X-Forwarded-For` trusted only as configured, 429 with `Retry-After` | `test_ratelimit` |
 | Secrets | `.env` ignored by git; staged changes scanned for keys before each commit | commit process |
 
 ## Open
 
 | Area | Item | Lands in |
 |---|---|---|
-| Abuse | Per-visitor rate limit on `/v1/chat` (a stranger can otherwise burn a client's monthly allowance) | M4a (next) |
+| Rate limit in production | Set `TRUSTED_PROXY_COUNT=1` behind the load balancer (0 would lump all visitors together; too high lets visitors spoof their IP). Counters live per server, so the effective limit grows with the number of tasks | M5 |
 | Secrets hygiene | An old Anthropic key from a different organization was replaced. It was created with a 30-day expiry and should lapse on its own, which is accepted. Confirm it has expired before go-live | M7 check |
 | Admin auth | One static key held in the browser. Consider short-lived sessions, rotation, and an IP allow-list | M4d / M7 |
 | Web security headers | CSP, `nosniff`, `Referrer-Policy` for the admin app and `widget.js`; HTTPS only | M4 / M5 |
@@ -39,6 +40,9 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Logging | Confirm logs never contain message content, keys or lead details; add log retention | M7 |
 | Backups | RDS automated backups, S3 versioning, a tested restore | M5 |
 | Spend protection | Spend limits in the Claude and OpenAI consoles; alert on unusual usage | M5 |
-| DDoS | Decide whether AWS WAF is worth its monthly cost at this size, or rely on app-level limits | M7 |
+| Floods (DDoS) | NOT protected today. AWS Shield Standard (free, automatic) covers network-level attacks only. HTTP floods need an AWS WAF rate-based rule (about $6+/month; AWS changes WAF pricing on 2027-02-01, so re-check) or a free CDN in front (e.g. Cloudflare). A 0.25 vCPU task can be overwhelmed by a modest HTTP flood. Decide before go-live | M5 / M7 |
+| Scripted abuse | The `Origin` header stops OTHER WEBSITES embedding a client's widget, but any script can forge it, and an IP limit is sidestepped by using many IPs. Consider a free bot challenge (e.g. Cloudflare Turnstile) in the widget, verified on the server | M7 |
+| Exhausting a client's allowance | Many IPs can use up a client's monthly replies. Cost is capped by the limits, but that client's bot stops. Add owner alerts at 80% and 100% of the limit, and a per-client burst limit | M7 |
+| Shared rate-limit store | In-memory counters are enough for 1 to 2 servers. If we scale out, prefer a Postgres table (no extra cost) over ElastiCache (roughly $9 to $12/month, a large share of the infrastructure budget) | when scaling |
 | Stripe | Verify webhook signatures, idempotent handlers, never trust prices from the browser, use Stripe Checkout to keep card data out of scope | M6 |
 | SSRF residual | DNS rebinding on URL ingestion (admin-only today); pin the connection to the validated IP | M7 |

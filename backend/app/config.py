@@ -9,6 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -61,6 +62,15 @@ class Settings(BaseSettings):
     # Most Claude round trips one visitor message may use (search, lead, answer...).
     # A hard cap on latency and runaway token spend.
     max_agent_turns: int = 4
+
+    # Public-endpoint abuse limits, per visitor IP address per minute (see app/ratelimit.py).
+    chat_rate_limit_per_minute: int = Field(default=20, ge=1)
+    widget_config_rate_limit_per_minute: int = Field(default=60, ge=1)
+    # How many proxies (the AWS load balancer) sit in front of this server. 0 locally.
+    # In production set it to 1: the real visitor IP is then read from X-Forwarded-For.
+    # Wrong in either direction is unsafe: too high lets visitors spoof their IP; 0 behind
+    # a load balancer makes every visitor look like the same address.
+    trusted_proxy_count: int = Field(default=0, ge=0, le=5)
 
     # Ingestion guardrails
     max_upload_mb: int = 10

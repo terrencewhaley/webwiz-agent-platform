@@ -44,6 +44,9 @@ os.environ.update(
     DEBUG="false",
     ENABLE_TOOLS="false",
     MAX_AGENT_TURNS="4",
+    CHAT_RATE_LIMIT_PER_MINUTE="1000",  # tests that exercise the limit set a low value themselves
+    WIDGET_CONFIG_RATE_LIMIT_PER_MINUTE="1000",
+    TRUSTED_PROXY_COUNT="0",
     CHAT_MODEL="claude-opus-5-5",
     NOTIFY_BACKEND="console",
     ANTHROPIC_API_KEY="",
@@ -89,6 +92,9 @@ async def _clean_tables(_migrated_test_db):
     async with engine.begin() as conn:
         await conn.execute(text("TRUNCATE tenants, sources, knowledge_chunks, leads CASCADE"))
     clear_origin_cache()  # the allowed-origins cache would otherwise outlive the truncate
+    from app.ratelimit import reset_limiters
+
+    reset_limiters()  # counters are in memory and would leak between tests
     yield
 
 
