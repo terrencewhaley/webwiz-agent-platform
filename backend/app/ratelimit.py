@@ -70,6 +70,17 @@ class SlidingWindowLimiter:
         events.append(now)
         return True, 0
 
+    def count(self, key: str) -> tuple[int, int]:
+        """(events in the current window, seconds until the oldest one expires). Records nothing."""
+        events = self._events.get(key)
+        if not events:
+            return 0, 0
+        now = self.clock()
+        recent = [t for t in events if now - t < self.window]
+        if not recent:
+            return 0, 0
+        return len(recent), max(math.ceil(self.window - (now - recent[0])), 1)
+
     def _make_room(self) -> None:
         """Keep memory bounded: drop idle keys first, then the oldest if still full."""
         if len(self._events) < self.max_keys:
@@ -86,11 +97,13 @@ class SlidingWindowLimiter:
 
 chat_limiter = SlidingWindowLimiter()
 widget_config_limiter = SlidingWindowLimiter()
+admin_failure_limiter = SlidingWindowLimiter()  # counts only WRONG admin keys
 
 
 def reset_limiters() -> None:
     chat_limiter.reset()
     widget_config_limiter.reset()
+    admin_failure_limiter.reset()
 
 
 def client_ip(request: Request, trusted_proxies: int) -> str:

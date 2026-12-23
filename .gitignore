@@ -31,6 +31,7 @@ dist/
 
 # Frontend build output and test artifacts
 backend/app/static/widget/
+backend/app/static/admin/
 frontend/test-results/
 frontend/playwright-report/
 frontend/e2e/screenshots/

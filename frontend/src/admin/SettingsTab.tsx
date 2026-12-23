@@ -1,0 +1,237 @@
+import { useMemo, useState, type FormEvent } from 'react'
+import { toTenantInput, type Tenant, type TenantInput } from './api'
+import { readableTextColor, sanitizeColor } from '../widget/color'
+import { useAdmin } from './context'
+import { formatInt, parseLines } from './format'
+import { messageOf } from './hooks'
+import { PLAN_PRESETS } from './plans'
+import { Button, Card, ErrorNote, TextArea, TextInput, useNotify } from './ui'
+
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+const COLOR = /^#[0-9a-fA-F]{6}$/
+const ORIGIN = /^https?:\/\/[^/\s?#]+$/i
+
+interface FormState {
+  business_name: string
+  alert_email: string
+  alert_phone: string
+  calendar_url: string
+  system_prompt: string
+  welcome_message: string
+  theme_color: string
+  allowed_origins: string
+  monthly_reply_limit: string
+}
+
+function toForm(tenant: Tenant): FormState {
+  return {
+    business_name: tenant.business_name,
+    alert_email: tenant.alert_email,
+    alert_phone: tenant.alert_phone ?? '',
+    calendar_url: tenant.calendar_url ?? '',
+    system_prompt: tenant.system_prompt,
+    welcome_message: tenant.welcome_message,
+    theme_color: tenant.theme_color,
+    allowed_origins: tenant.allowed_origins.join('\n'),
+    monthly_reply_limit: String(tenant.monthly_reply_limit),
+  }
+}
+
+function toInput(tenant: Tenant, form: FormState): TenantInput {
+  return {
+    ...toTenantInput(tenant),
+    business_name: form.business_name.trim(),
+    alert_email: form.alert_email.trim(),
+    alert_phone: form.alert_phone.trim() || null,
+    calendar_url: form.calendar_url.trim() || null,
+    system_prompt: form.system_prompt,
+    welcome_message: form.welcome_message.trim(),
+    theme_color: form.theme_color.trim().toLowerCase(),
+    // Tidy first, THEN remove duplicates, so "https://a.com/" and "https://a.com" count as one.
+    allowed_origins: [...new Set(parseLines(form.allowed_origins).map((o) => o.replace(/\/+$/, '').toLowerCase()))],
+    monthly_reply_limit: Number(form.monthly_reply_limit),
+  }
+}
+
+function validate(form: FormState) {
+  const limit = Number(form.monthly_reply_limit)
+  const badOrigin = parseLines(form.allowed_origins).find((o) => !ORIGIN.test(o.replace(/\/+$/, '')))
+  return {
+    business_name: form.business_name.trim() ? null : 'Enter the business name.',
+    alert_email: EMAIL.test(form.alert_email.trim()) ? null : 'Enter a valid email address.',
+    calendar_url: !form.calendar_url.trim() || /^https?:\/\/\S+$/i.test(form.calendar_url.trim()) ? null : 'Use a full web address starting with https://',
+    welcome_message: form.welcome_message.trim() && form.welcome_message.length <= 500 ? null : 'Enter a greeting (up to 500 characters).',
+    theme_color: COLOR.test(form.theme_color.trim()) ? null : 'Use a color like #2563eb.',
+    allowed_origins: badOrigin ? `“${badOrigin}” should look like https://example.com (no page path).` : null,
+    monthly_reply_limit: Number.isInteger(limit) && limit >= 0 && limit <= 1_000_000 ? null : 'Enter a whole number from 0 to 1,000,000.',
+  }
+}
+
+export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (tenant: Tenant) => void }) {
+  const { api } = useAdmin()
+  const notify = useNotify()
+  const [form, setForm] = useState<FormState>(() => toForm(tenant))
+  const [busy, setBusy] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+
+  const errors = useMemo(() => validate(form), [form])
+  const dirty = useMemo(() => JSON.stringify(toForm(tenant)) !== JSON.stringify(form), [tenant, form])
+  const set = (field: keyof FormState) => (value: string) => setForm((current) => ({ ...current, [field]: value }))
+  const show = (field: keyof typeof errors) => (submitted ? errors[field] : null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setSubmitted(true)
+    if (Object.values(errors).some(Boolean)) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      const saved = await api.saveTenant(toInput(tenant, form))
+      notify('Settings saved.')
+      setForm(toForm(saved))
+      setSubmitted(false)
+      onSaved(saved)
+    } catch (error) {
+      setFailure(messageOf(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const accent = sanitizeColor(form.theme_color, '#2563eb')
+
+  return (
+    <form onSubmit={submit} noValidate aria-label="Client settings" className="space-y-6">
+      <Card className="space-y-5">
+        <h2 className="caption">Business</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput label="Business name" value={form.business_name} onChange={(e) => set('business_name')(e.target.value)} error={show('business_name')} />
+          <TextInput label="Owner's email (lead alerts)" type="email" value={form.alert_email} onChange={(e) => set('alert_email')(e.target.value)} error={show('alert_email')} />
+          <TextInput label="Owner's phone (optional)" value={form.alert_phone} onChange={(e) => set('alert_phone')(e.target.value)} maxLength={50} />
+          <TextInput
+            label="Booking link (optional)"
+            type="url"
+            value={form.calendar_url}
+            onChange={(e) => set('calendar_url')(e.target.value)}
+            placeholder="https://cal.com/their-name"
+            hint="The assistant shares this when a visitor wants to book."
+            error={show('calendar_url')}
+          />
+        </div>
+      </Card>
+
+      <Card className="space-y-5">
+        <h2 className="caption">How the assistant behaves</h2>
+        <TextArea
+          label="Extra instructions"
+          value={form.system_prompt}
+          onChange={(e) => set('system_prompt')(e.target.value)}
+          placeholder="Friendly and brief. Always offer to book a free consultation."
+          hint="Tone, style and booking rules. Facts about the business belong in Knowledge, not here."
+          className="min-h-28"
+        />
+      </Card>
+
+      <Card className="space-y-5">
+        <h2 className="caption">Chat window</h2>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-4">
+            <TextInput label="Greeting" value={form.welcome_message} onChange={(e) => set('welcome_message')(e.target.value)} error={show('welcome_message')} />
+            <div className="space-y-1.5">
+              <label htmlFor="theme-hex" className="caption block">
+                Brand color
+              </label>
+              <div className="flex items-center gap-3">
+                <input
+                  type="color"
+                  aria-label="Pick brand color"
+                  value={accent}
+                  onChange={(e) => set('theme_color')(e.target.value)}
+                  className="h-10 w-14 cursor-pointer rounded-lg border border-line bg-bg p-1"
+                />
+                <input
+                  id="theme-hex"
+                  value={form.theme_color}
+                  onChange={(e) => set('theme_color')(e.target.value)}
+                  aria-invalid={show('theme_color') ? true : undefined}
+                  className="w-32 rounded-lg border border-line bg-bg px-3 py-2 font-mono text-ink"
+                />
+              </div>
+              {show('theme_color') && <p role="alert" className="text-xs text-bad">{show('theme_color')}</p>}
+            </div>
+          </div>
+          <div aria-label="Preview of the chat window" role="img" className="self-start overflow-hidden rounded-2xl border border-line-2 bg-white shadow-lg">
+            <div className="px-4 py-3 font-semibold" style={{ background: accent, color: readableTextColor(accent) }}>
+              {form.business_name || 'Business name'}
+            </div>
+            <div className="space-y-2 p-4">
+              <p className="w-fit max-w-[85%] rounded-2xl bg-gray-100 px-3 py-2 text-sm text-gray-900">{form.welcome_message || 'Greeting'}</p>
+              <p className="ml-auto w-fit rounded-2xl px-3 py-2 text-sm" style={{ background: accent, color: readableTextColor(accent) }}>
+                What are your hours?
+              </p>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="space-y-5">
+        <h2 className="caption">Access and plan</h2>
+        <TextArea
+          label="Websites allowed to show the assistant"
+          value={form.allowed_origins}
+          onChange={(e) => set('allowed_origins')(e.target.value)}
+          placeholder={'https://acmedental.com\nhttps://www.acmedental.com'}
+          hint="One per line, with https:// and no page path. Include the www version if it's used."
+          error={show('allowed_origins')}
+          className="font-mono text-sm"
+        />
+        <div className="space-y-2">
+          <TextInput
+            label="Replies included per month"
+            type="number"
+            min={0}
+            value={form.monthly_reply_limit}
+            onChange={(e) => set('monthly_reply_limit')(e.target.value)}
+            error={show('monthly_reply_limit')}
+            className="max-w-48"
+          />
+          <p className="text-xs text-ink-3">
+            These buttons only set the reply limit. They don&apos;t charge anyone, because billing isn&apos;t connected yet.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {PLAN_PRESETS.map((plan) => (
+              <Button
+                key={plan.key}
+                variant={Number(form.monthly_reply_limit) === plan.replies ? 'primary' : 'secondary'}
+                aria-pressed={Number(form.monthly_reply_limit) === plan.replies}
+                onClick={() => set('monthly_reply_limit')(String(plan.replies))}
+              >
+                {plan.label} · {formatInt(plan.replies)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </Card>
+
+      {failure && <ErrorNote message={failure} />}
+      <div className="flex items-center gap-3">
+        <Button type="submit" variant="primary" busy={busy} disabled={!dirty}>
+          Save changes
+        </Button>
+        {dirty && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setForm(toForm(tenant))
+              setSubmitted(false)
+              setFailure(null)
+            }}
+          >
+            Discard
+          </Button>
+        )}
+      </div>
+    </form>
+  )
+}

@@ -35,6 +35,7 @@ This is **retrieval-augmented generation (RAG)**: the model never searches anyth
 - **A bounded agent loop.** Claude can search the client's documents, save a lead or fetch the booking link, but never more than a configured number of round trips per visitor message. The tenant is injected by the server and every tool rejects extra arguments, so neither a visitor nor a poisoned document can point a tool at another client's data. Tool failures become messages Claude can recover from, not crashes. Behavior was checked against the live model, not just mocks.
 - **Per-client browser access.** Each client lists the websites allowed to embed its widget. Browser access (CORS) is granted only to origins some active client registered, and each endpoint then re-checks the origin against that client's own list. Admin routes get no CORS headers at all. The widget's brand color is validated as `#rrggbb` because it is placed in CSS.
 - **A widget built for hostile environments.** It lives in a Shadow DOM; its host element resets every inherited property with `!important` (important rules inside a shadow root beat the host page's); Tailwind's `rem` units are converted to pixels so sites that change the root font size can't resize it; it attaches to `<html>` so a `transform` on `<body>` can't move it; it keeps keystrokes from site-wide shortcuts. It never sends cookies, validates every server response, times out every request and stays invisible if misconfigured. Each protection has a test that was verified to fail when the protection is removed.
+- **A locked-down admin console.** The dashboard is served by the API under a strict Content-Security-Policy (no inline script, no outside hosts, no framing; verified against the real server with a violation listener), keeps the admin key in `sessionStorage` only, exports CSV with spreadsheet-formula defusing, and wrong admin keys trigger a per-IP lockout that also refuses the correct key while active.
 - **Usage metering and plan limits.** Every AI reply is logged with its token counts, and each client has a monthly reply limit, so pricing is based on measured cost.
 
 ## Tech stack
@@ -48,7 +49,7 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 | 1 | Local infra, database schema, migrations, health check | Done |
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
 | 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Done |
-| 4 | Embeddable chat widget and admin dashboard | In progress: server side and widget scaffold built (Shadow DOM, API client, browser-tested isolation); widget UI and admin dashboard next |
+| 4 | Embeddable chat widget and admin dashboard | In progress: server side, widget scaffold and admin dashboard built; the widget's own UI is next |
 | 5 | Production Docker image, Terraform, ECS Fargate deployment | Planned |
 | 6 | Stripe subscriptions and online purchase on thewebwiz.us | Planned |
 | 7 | DevSecOps security review of the whole platform. **Must be complete before go-live.** | Planned (running list: [docs/security-backlog.md](docs/security-backlog.md)) |
@@ -81,6 +82,48 @@ A client pastes one line into their website:
 The widget draws itself inside a Shadow DOM so the host site's CSS can't break it and its CSS can't leak out.
 That claim is tested in real Chrome against a deliberately hostile stylesheet (see `frontend/e2e`). Build it with
 `cd frontend && npm run build`; the API then serves it at `/widget.js`. See [docs/widget-ui-guide.md](docs/widget-ui-guide.md).
+
+## Admin dashboard
+
+A React single-page app, served by the API itself at `/admin`: manage clients (settings, brand color with live preview,
+allowed websites, plan size, on/off switch), teach each assistant (rules, web pages, files, re-sync, edit), review leads
+(CSV export), see monthly usage and estimated cost, and copy the website embed code. It reuses the thewebwiz.us design
+tokens, and the login screen has a lazily loaded three.js scene (skipped for reduced-motion, and replaced by a plain
+gradient where WebGL isn't available).
+
+```bash
+cd frontend && npm run build:admin     # builds into backend/app/static/admin; the API serves it at /admin
+npm run dev:admin                      # live development at http://localhost:5174/admin/ (talks to the API on :8000)
+```
+
+## Deployment picture (Milestone 5 plan)
+
+```mermaid
+flowchart LR
+    subgraph Visitor["Visitor's browser"]
+        Site["Client's website<br/>(hosted anywhere)"] -->|script tag| W["widget.js"]
+    end
+    subgraph AWS["AWS, us-east-2"]
+        ALB["Load balancer<br/>(HTTPS)"] --> C
+        subgraph C["One Docker container on ECS Fargate"]
+            API["FastAPI server"]
+            WJ["widget.js"]
+            ADM["/admin dashboard"]
+        end
+        C --> DB[("RDS Postgres + pgvector")]
+        C --> S3[("S3 files")]
+        C --> SES["SES email"]
+        C --> SM["Secrets Manager"]
+    end
+    W -->|loads widget.js, then chats over HTTPS| ALB
+    Admin["Admin's browser"] --> ALB
+    C --> OAI["OpenAI: text to numbers"]
+    C --> CL["Claude: replies"]
+```
+
+No Kubernetes: one container on ECS Fargate does the job at a small fraction of the cost. Docker is only the packaging:
+the image holds the API plus the built widget and dashboard, so the same image runs on a laptop or on AWS. What changes
+between the two is configuration (environment variables choose local folder vs S3, console vs SES, and so on).
 
 ## Repository layout
 

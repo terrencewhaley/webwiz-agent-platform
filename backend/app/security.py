@@ -5,10 +5,11 @@ import secrets
 import unicodedata
 from pathlib import PurePosixPath, PureWindowsPath
 
-from fastapi import HTTPException, Security, status
+from fastapi import HTTPException, Request, Security, status
 from fastapi.security import APIKeyHeader
 
 from app.config import get_settings
+from app.ratelimit import admin_failure_limiter, client_ip
 
 INSECURE_ADMIN_KEYS = {"", "change-me"}
 
@@ -29,9 +30,26 @@ def is_valid_admin_key(candidate: str | None) -> bool:
     return secrets.compare_digest(candidate.encode(), get_settings().admin_api_key.encode())
 
 
-async def require_admin_key(x_admin_key: str | None = Security(_admin_key_header)) -> None:
-    """FastAPI dependency guarding /v1/admin/*."""
+async def require_admin_key(request: Request, x_admin_key: str | None = Security(_admin_key_header)) -> None:
+    """FastAPI dependency guarding /v1/admin/*.
+
+    Guessing the key is slowed to a crawl: after too many WRONG keys from one address, that
+    address is locked out for the rest of the minute. The lockout is checked first, so a
+    correct key is refused too while it lasts (otherwise a guesser could just keep going).
+    Correct requests are never counted.
+    """
+    settings = get_settings()
+    ip = client_ip(request, settings.trusted_proxy_count)
+    limit = settings.admin_auth_failures_per_minute
+    failures, retry_after = admin_failure_limiter.count(ip)
+    if failures >= limit:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Too many wrong admin keys. Try again in a minute.",
+            headers={"Retry-After": str(retry_after)},
+        )
     if not is_valid_admin_key(x_admin_key):
+        admin_failure_limiter.check(ip, limit)  # remember this failure
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or missing X-Admin-Key")
 
 

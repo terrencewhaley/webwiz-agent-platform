@@ -47,6 +47,7 @@ os.environ.update(
     CHAT_RATE_LIMIT_PER_MINUTE="1000",  # tests that exercise the limit set a low value themselves
     WIDGET_CONFIG_RATE_LIMIT_PER_MINUTE="1000",
     TRUSTED_PROXY_COUNT="0",
+    ADMIN_AUTH_FAILURES_PER_MINUTE="1000",  # the lockout tests set a low value themselves
     CHAT_MODEL="claude-opus-5-5",
     NOTIFY_BACKEND="console",
     ANTHROPIC_API_KEY="",

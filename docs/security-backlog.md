@@ -22,6 +22,9 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Output safety | Widget color validated as `#rrggbb` (it goes into CSS); dev page renders text only (no `innerHTML`) | `test_widget`, `test_dev` |
 | Abuse | Per-visitor rate limits on chat (20/min) and widget config (60/min): keyed by IP only so fake client names can't dodge it, bounded memory, `X-Forwarded-For` trusted only as configured, 429 with `Retry-After` | `test_ratelimit` |
 | Widget on third-party sites | Shadow DOM isolation both ways; never sends credentials; every response validated at runtime; every request has a timeout; server error text never shown; brand color re-checked before use in CSS; stays invisible when misconfigured; `widget.js` served with `nosniff` | `frontend` unit tests, `frontend/e2e` (real Chrome) |
+| Admin console | Served under a strict CSP (no inline or outside script, no framing), nosniff, no-store, no referrer, noindex; assets served only from inside the build folder (traversal tests); admin key kept in `sessionStorage` (never disk); the 3D scene frees GPU memory and respects reduced motion | `test_admin_app`, `e2e/admin-served` (real server, listens for CSP violations) |
+| Admin key guessing | Wrong keys per IP per minute are limited; the lockout also refuses the correct key while active; correct requests never count | `test_admin_lockout` |
+| Lead export | CSV cells starting with `=`, `+`, `-`, `@` are defused so a stranger's "name" can't run as a spreadsheet formula | `csv.test.ts`, `e2e/admin` |
 | Secrets | `.env` ignored by git; staged changes scanned for keys before each commit | commit process |
 
 ## Open
@@ -30,7 +33,8 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 |---|---|---|
 | Rate limit in production | Set `TRUSTED_PROXY_COUNT=1` behind the load balancer (0 would lump all visitors together; too high lets visitors spoof their IP). Counters live per server, so the effective limit grows with the number of tasks | M5 |
 | Secrets hygiene | An old Anthropic key from a different organization was replaced. It was created with a 30-day expiry and should lapse on its own, which is accepted. Confirm it has expired before go-live | M7 check |
-| Admin auth | One static key held in the browser. Consider short-lived sessions, rotation, and an IP allow-list | M4d / M7 |
+| Admin auth | One static key. Consider short-lived sessions, rotation, an IP allow-list or a second factor. The dashboard is reachable by anyone who knows the URL (it needs the key to do anything) | M7 |
+| Creating clients | The create-or-update API replaces an existing client with the same slug; only the dashboard's form checks for duplicates. Consider a create-only endpoint | M7 |
 | Client sites with a strict CSP | A client whose site sets a Content-Security-Policy must allow our domain for scripts and API calls. Document this in the install guide | M4d / M6 |
 | Widget script delivery | `widget.js` has a 5-minute cache and a fixed name. Use fingerprinted file names with long caching, and consider a size budget (React is most of the 73 KB gzipped; Preact would be about a sixth) | M5 |
 | Web security headers | CSP, `nosniff`, `Referrer-Policy` for the admin app and `widget.js`; HTTPS only | M4 / M5 |
@@ -49,5 +53,6 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Scripted abuse | The `Origin` header stops OTHER WEBSITES embedding a client's widget, but any script can forge it, and an IP limit is sidestepped by using many IPs. Consider a free bot challenge (e.g. Cloudflare Turnstile) in the widget, verified on the server | M7 |
 | Exhausting a client's allowance | Many IPs can use up a client's monthly replies. Cost is capped by the limits, but that client's bot stops. Add owner alerts at 80% and 100% of the limit, and a per-client burst limit | M7 |
 | Shared rate-limit store | In-memory counters are enough for 1 to 2 servers. If we scale out, prefer a Postgres table (no extra cost) over ElastiCache (roughly $9 to $12/month, a large share of the infrastructure budget) | when scaling |
+| Billing drift | Until Milestone 6 the dashboard's plan buttons and on/off switch are manual and not connected to any billing, so they can disagree with what a client actually pays. In Milestone 6 make Stripe the source of truth (webhook-driven) and show those controls read-only for Stripe-managed clients | M6 |
 | Stripe | Verify webhook signatures, idempotent handlers, never trust prices from the browser, use Stripe Checkout to keep card data out of scope | M6 |
 | SSRF residual | DNS rebinding on URL ingestion (admin-only today); pin the connection to the validated IP | M7 |

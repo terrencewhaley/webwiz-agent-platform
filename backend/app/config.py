@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     # a load balancer makes every visitor look like the same address.
     trusted_proxy_count: int = Field(default=0, ge=0, le=5)
 
+    # Wrong admin keys allowed per visitor IP per minute before that IP is locked out for the
+    # rest of the window (even a correct key is refused while locked out).
+    admin_auth_failures_per_minute: int = Field(default=10, ge=1)
+
     # Ingestion guardrails
     max_upload_mb: int = 10
     url_fetch_timeout_s: float = 10.0

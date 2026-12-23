@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.admin import router as admin_router
+from app.api.admin_app import router as admin_app_router
 from app.api.chat import router as chat_router
 from app.api.dev import router as dev_router
 from app.api.health import router as health_router
@@ -48,6 +49,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Web Wiz Agent API", version="0.1.0", lifespan=lifespan)
 app.include_router(health_router)
 app.include_router(admin_router)
+app.include_router(admin_app_router)  # the dashboard's static files (the page is public; its data is not)
 app.include_router(chat_router)
 app.include_router(widget_router)
 app.include_router(dev_router)  # answers 404 unless DEBUG=true

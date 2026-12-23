@@ -30,6 +30,7 @@ from app.schemas import (
     LeadOut,
     MonthUsage,
     RuleSourceIn,
+    SourceDetail,
     SourceListItem,
     SourceOut,
     TenantOut,
@@ -135,6 +136,11 @@ async def upsert_tenant(body: TenantUpsert, session: AsyncSession = Depends(get_
     return tenant
 
 
+@router.get("/tenants/{tenant_id}", response_model=TenantOut)
+async def get_tenant(tenant_id: uuid.UUID, session: AsyncSession = Depends(get_session)):
+    return await _get_tenant(session, tenant_id)
+
+
 @router.get("/tenants", response_model=list[TenantOut])
 async def list_tenants(session: AsyncSession = Depends(get_session)):
     return (await session.scalars(select(Tenant).order_by(Tenant.created_at))).all()
@@ -162,6 +168,24 @@ async def list_sources(tenant_id: uuid.UUID, session: AsyncSession = Depends(get
         SourceListItem(**SourceOut.model_validate(src).model_dump(), chunk_count=n)
         for src, n in rows.all()
     ]
+
+
+@router.get("/tenants/{tenant_id}/sources/{source_id}", response_model=SourceDetail)
+async def get_source(
+    tenant_id: uuid.UUID, source_id: uuid.UUID, session: AsyncSession = Depends(get_session)
+):
+    """One source with its stored text, so the dashboard can open a rule for editing."""
+    source = await _get_source(session, tenant_id, source_id)
+    chunk_count = await session.scalar(
+        select(func.count())
+        .select_from(KnowledgeChunk)
+        .where(KnowledgeChunk.tenant_id == tenant_id, KnowledgeChunk.source_id == source_id)
+    )
+    return SourceDetail(
+        **SourceOut.model_validate(source).model_dump(),
+        raw_text=source.raw_text or "",
+        chunk_count=chunk_count or 0,
+    )
 
 
 @router.post("/tenants/{tenant_id}/sources/upload", response_model=IngestResult)

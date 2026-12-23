@@ -143,6 +143,11 @@ class SourceListItem(SourceOut):
     chunk_count: int
 
 
+class SourceDetail(SourceOut):
+    raw_text: str
+    chunk_count: int
+
+
 class IngestResult(BaseModel):
     source: SourceOut
     chunk_count: int
