@@ -69,6 +69,12 @@ class Tenant(Base):
         ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # What the embeddable widget shows. theme_color is validated as #rrggbb on the way in
+    # (see schemas.py), which is what makes it safe to place inside the widget's CSS.
+    welcome_message: Mapped[str] = mapped_column(
+        String(500), nullable=False, server_default="Hi! How can I help you today?"
+    )
+    theme_color: Mapped[str] = mapped_column(String(7), nullable=False, server_default="#2563eb")
     # AI replies included in this client's plan per calendar month.
     monthly_reply_limit: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("1000")

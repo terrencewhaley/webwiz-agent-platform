@@ -23,7 +23,7 @@ You are acting as a **Senior Cloud & AI Systems Engineer** building a multi-tena
 
 ## 3. Workflow & Execution Rules
 
-- **Build One Milestone at a Time:** Follow the 5 milestones in `PRD-v2.md` sequentially. Complete a milestone, provide exact verification commands (`curl`, `pytest`, or browser steps), and wait for confirmation before starting the next milestone.
+- **Build One Milestone at a Time:** Follow the milestones in `PRD.md` sequentially. Complete a milestone, provide exact verification commands (`curl`, `pytest`, or browser steps), and wait for confirmation before starting the next milestone.
 - **Async Everywhere:** Use `async def` routes, `AsyncSession` in SQLAlchemy, and `httpx.AsyncClient` for external HTTP calls.
 - **Clean Repo Hygiene:** Keep `.env` out of git, maintain an up-to-date `.env.example`, and write concise docstrings explaining AWS/RAG mechanics so the repo doubles as a portfolio reference.
 

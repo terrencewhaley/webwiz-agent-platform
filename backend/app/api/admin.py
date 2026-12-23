@@ -6,11 +6,12 @@ every query touching sources/chunks filters by tenant_id.
 
 import logging
 import uuid
+from datetime import UTC, datetime
 from pathlib import PurePath
 from urllib.parse import urlsplit
 
 import openai
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,15 +22,20 @@ from app.embeddings import EmbeddingConfigError
 from app.ingestion.extract import ExtractionError, extract_pdf, extract_txt, html_to_text
 from app.ingestion.service import replace_source_chunks
 from app.ingestion.url_fetch import FetchError, UnsafeURLError, fetch_url_html
-from app.models import KnowledgeChunk, Source, Tenant
+from app.models import KnowledgeChunk, Lead, Source, Tenant, UsageEvent
+from app.origins import clear_origin_cache
+from app.pricing import cost_usd
 from app.schemas import (
     IngestResult,
+    LeadOut,
+    MonthUsage,
     RuleSourceIn,
     SourceListItem,
     SourceOut,
     TenantOut,
     TenantUpsert,
     UrlSourceIn,
+    UsageSummary,
 )
 from app.security import require_admin_key, sanitize_filename
 from app.storage import get_storage
@@ -125,6 +131,7 @@ async def upsert_tenant(body: TenantUpsert, session: AsyncSession = Depends(get_
     )
     tenant = await session.scalar(stmt, execution_options={"populate_existing": True})
     await session.commit()
+    clear_origin_cache()  # new or changed allowed websites take effect immediately
     return tenant
 
 
@@ -279,3 +286,82 @@ async def delete_source(
             await get_storage().delete(key)
         except Exception:
             log.exception("Source %s deleted but storage object %s was not", source_id, key)
+
+
+# --- Reports: leads and usage ---------------------------------------------------
+
+
+@router.get("/tenants/{tenant_id}/leads", response_model=list[LeadOut])
+async def list_leads(
+    tenant_id: uuid.UUID,
+    limit: int = Query(default=100, ge=1, le=500),
+    session: AsyncSession = Depends(get_session),
+):
+    """This client's captured leads, newest first."""
+    await _get_tenant(session, tenant_id)
+    rows = await session.scalars(
+        select(Lead)
+        .where(Lead.tenant_id == tenant_id)
+        .order_by(Lead.created_at.desc())
+        .limit(limit)
+    )
+    return rows.all()
+
+
+@router.get("/tenants/{tenant_id}/usage", response_model=UsageSummary)
+async def tenant_usage(
+    tenant_id: uuid.UUID,
+    months: int = Query(default=6, ge=1, le=24),
+    session: AsyncSession = Depends(get_session),
+):
+    """AI replies, tokens and estimated Claude cost per month (UTC), for billing.
+
+    Costs come from list prices in app/pricing.py. Replies from a model that isn't
+    priced there are counted in `unpriced_replies` instead of silently costing $0.
+    """
+    tenant = await _get_tenant(session, tenant_id)
+    month = func.date_trunc("month", func.timezone("UTC", UsageEvent.created_at)).label("month")
+    rows = await session.execute(
+        select(
+            month,
+            UsageEvent.model,
+            func.count().label("replies"),
+            func.sum(UsageEvent.input_tokens).label("input_tokens"),
+            func.sum(UsageEvent.output_tokens).label("output_tokens"),
+        )
+        .where(UsageEvent.tenant_id == tenant_id)
+        .group_by(month, UsageEvent.model)
+    )
+
+    by_month: dict[str, dict] = {}
+    current = datetime.now(UTC).strftime("%Y-%m")
+    by_month[current] = {"replies": 0, "in": 0, "out": 0, "cost": 0.0, "unpriced": 0}  # always shown
+    for row in rows.all():
+        bucket = by_month.setdefault(
+            row.month.strftime("%Y-%m"), {"replies": 0, "in": 0, "out": 0, "cost": 0.0, "unpriced": 0}
+        )
+        bucket["replies"] += row.replies
+        bucket["in"] += row.input_tokens
+        bucket["out"] += row.output_tokens
+        cost = cost_usd(row.model, row.input_tokens, row.output_tokens)
+        if cost is None:
+            bucket["unpriced"] += row.replies
+        else:
+            bucket["cost"] += cost
+
+    newest_first = sorted(by_month.items(), reverse=True)[:months]
+    return UsageSummary(
+        tenant_id=tenant.id,
+        monthly_reply_limit=tenant.monthly_reply_limit,
+        months=[
+            MonthUsage(
+                month=key,
+                replies=b["replies"],
+                input_tokens=b["in"],
+                output_tokens=b["out"],
+                estimated_cost_usd=round(b["cost"], 6),
+                unpriced_replies=b["unpriced"],
+            )
+            for key, b in newest_first
+        ],
+    )

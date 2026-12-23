@@ -114,6 +114,9 @@ Stores every lead captured by the AI agent tool-calling loop.
 4. **Milestone 4 — Embeddable React Widget & Admin UI:** Build Shadow DOM `<script>` chat widget + lightweight admin dashboard for managing tenants and syncing sources.
 5. **Milestone 5 — Production Dockerfile & AWS ECS Fargate Deployment:** Multi-stage lean Dockerfile, ECR push, RDS `db.t4g.micro` setup, IAM Task Role, and cost-optimized ECS Fargate deployment guide/IaC.
 
+6. **Milestone 6 — Billing & Online Purchase (Stripe):** Stripe subscriptions for the Starter / Growth / Pro plans, with each plan setting the tenant's `monthly_reply_limit`. Webhook-driven activation and deactivation (`is_active`), a customer billing portal, and a purchase flow on `thewebwiz.us` that creates the tenant. Checkout method, tax, trial and refund terms are decided when this milestone starts.
+7. **Milestone 7 — DevSecOps Security Review:** Once everything above is built, review the whole platform as a senior DevSecOps engineer: threat model, authentication and secrets, tenant isolation, injection / SSRF / prompt-injection, dependency and container scanning, IAM least privilege, logging and PII handling, CI/CD supply chain, and Stripe webhook handling. Produces a findings report and fixes. Open items accumulate in `docs/security-backlog.md` as the platform is built. **Gate: this milestone must be completed before the agent goes live (before any real client data is handled).**
+
 ### Infrastructure as Code (Terraform — Milestone 5 Only)
 
 - **Trigger Condition:** Do **NOT** generate or apply Terraform configurations until Milestones 1–4 are built, verified, and passing locally in Docker.

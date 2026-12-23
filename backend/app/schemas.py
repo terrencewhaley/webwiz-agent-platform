@@ -14,6 +14,7 @@ from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints
 Slug = Annotated[
     str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=2, max_length=100)
 ]
+HexColor = Annotated[str, StringConstraints(pattern=r"^#[0-9a-fA-F]{6}$")]
 Email = Annotated[
     str, StringConstraints(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$", max_length=255)
 ]
@@ -47,6 +48,10 @@ class TenantUpsert(BaseModel):
     calendar_url: AnyHttpUrl | None = None
     allowed_origins: list[str] = Field(default_factory=list, max_length=20)
     monthly_reply_limit: int = Field(default=1000, ge=0, le=1_000_000)
+    welcome_message: str = Field(default="Hi! How can I help you today?", min_length=1, max_length=500)
+    # Strictly #rrggbb: the widget puts this into CSS, so nothing else may get through.
+    theme_color: HexColor = "#2563eb"
+    is_active: bool = True  # False switches the client's bot off (e.g. unpaid invoice)
 
     @field_validator("allowed_origins")
     @classmethod
@@ -84,6 +89,8 @@ class TenantOut(BaseModel):
     allowed_origins: list[str]
     is_active: bool
     monthly_reply_limit: int
+    welcome_message: str
+    theme_color: str
     created_at: datetime
 
 
@@ -140,3 +147,43 @@ class IngestResult(BaseModel):
     source: SourceOut
     chunk_count: int
     created: bool
+
+
+# --- Widget (public) ----------------------------------------------------------
+
+
+class WidgetConfig(BaseModel):
+    """What the embeddable widget may know about a client. Nothing private."""
+
+    business_name: str
+    welcome_message: str
+    theme_color: str
+
+
+# --- Admin reports ------------------------------------------------------------
+
+
+class LeadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    visitor_name: str
+    visitor_contact: str
+    inquiry_summary: str | None
+    notified_via_aws: bool
+    created_at: datetime
+
+
+class MonthUsage(BaseModel):
+    month: str  # "2026-12" (UTC)
+    replies: int
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_usd: float
+    unpriced_replies: int  # replies from a model missing from app/pricing.py
+
+
+class UsageSummary(BaseModel):
+    tenant_id: uuid.UUID
+    monthly_reply_limit: int
+    months: list[MonthUsage]  # newest first; always includes the current month

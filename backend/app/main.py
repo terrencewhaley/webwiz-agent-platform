@@ -13,7 +13,9 @@ from app.api.admin import router as admin_router
 from app.api.chat import router as chat_router
 from app.api.dev import router as dev_router
 from app.api.health import router as health_router
+from app.api.widget import router as widget_router
 from app.config import Settings, get_settings
+from app.cors import widget_cors
 from app.db import engine
 from app.embeddings import get_embedder
 from app.security import INSECURE_ADMIN_KEYS
@@ -47,4 +49,6 @@ app = FastAPI(title="Web Wiz Agent API", version="0.1.0", lifespan=lifespan)
 app.include_router(health_router)
 app.include_router(admin_router)
 app.include_router(chat_router)
+app.include_router(widget_router)
 app.include_router(dev_router)  # answers 404 unless DEBUG=true
+app.middleware("http")(widget_cors)  # browser access for the widget endpoints only

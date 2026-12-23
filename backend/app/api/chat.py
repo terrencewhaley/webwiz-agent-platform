@@ -16,7 +16,6 @@ import logging
 import time
 import uuid
 from itertools import dropwhile
-from urllib.parse import urlsplit
 
 import anthropic
 import openai
@@ -52,6 +51,7 @@ from app.llm import (
     get_anthropic_client,
 )
 from app.models import Tenant
+from app.origins import origin_allowed
 from app.pricing import cost_usd, prices_for
 from app.retrieval import TOP_K, ChunkHit, search_chunk_hits
 from app.security import is_valid_admin_key
@@ -63,26 +63,10 @@ router = APIRouter(tags=["chat"])
 
 LIMIT_MESSAGE = "This assistant has reached its monthly limit. Please contact the business directly."
 UNAVAILABLE_MESSAGE = "The assistant is temporarily unavailable. Please try again shortly."
-LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 
 def _ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
-
-
-def _origin_allowed(origin: str | None, tenant: Tenant, debug: bool) -> bool:
-    """The visitor's website must be on the tenant's allowed list.
-
-    Browsers always send Origin on cross-site requests, so a missing header means
-    a script or curl: rejected. In debug mode only, localhost is also accepted so
-    the /dev console and /docs page can call this endpoint.
-    """
-    if not origin:
-        return False
-    origin = origin.strip().rstrip("/").lower()
-    if origin in tenant.allowed_origins:
-        return True
-    return debug and urlsplit(origin).hostname in LOCAL_HOSTS
 
 
 def _detail(reveal: bool, public: str, internal: str) -> str:
@@ -238,7 +222,7 @@ async def chat(
     )
     if tenant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown assistant")
-    if not _origin_allowed(origin, tenant, debug):
+    if not origin_allowed(origin, tenant, debug):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This website is not allowed to use this assistant")
     want_trace = debug and is_valid_admin_key(x_admin_key)
 

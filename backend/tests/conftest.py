@@ -84,8 +84,11 @@ async def _clean_tables(_migrated_test_db):
 
     from app.db import engine
 
+    from app.origins import clear_origin_cache
+
     async with engine.begin() as conn:
         await conn.execute(text("TRUNCATE tenants, sources, knowledge_chunks, leads CASCADE"))
+    clear_origin_cache()  # the allowed-origins cache would otherwise outlive the truncate
     yield
 
 

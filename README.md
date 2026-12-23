@@ -33,6 +33,7 @@ This is **retrieval-augmented generation (RAG)**: the model never searches anyth
 - **Safe URL ingestion.** The web-page importer rejects internal and cloud-metadata addresses (SSRF), re-checks every redirect, and caps size and time.
 - **Developer console with an "Agent X-Ray".** With `DEBUG=true`, `/dev` serves a single-file page for chatting with any client's bot while watching what happened: retrieved chunks with similarity scores, the exact prompt Claude received, tool calls, token usage and cost. The trace is only returned to requests with a valid admin key, the page is a 404 in production, and the app refuses to start with debug on outside local/test.
 - **A bounded agent loop.** Claude can search the client's documents, save a lead or fetch the booking link, but never more than a configured number of round trips per visitor message. The tenant is injected by the server and every tool rejects extra arguments, so neither a visitor nor a poisoned document can point a tool at another client's data. Tool failures become messages Claude can recover from, not crashes. Behavior was checked against the live model, not just mocks.
+- **Per-client browser access.** Each client lists the websites allowed to embed its widget. Browser access (CORS) is granted only to origins some active client registered, and each endpoint then re-checks the origin against that client's own list. Admin routes get no CORS headers at all. The widget's brand color is validated as `#rrggbb` because it is placed in CSS.
 - **Usage metering and plan limits.** Every AI reply is logged with its token counts, and each client has a monthly reply limit, so pricing is based on measured cost.
 
 ## Tech stack
@@ -45,9 +46,11 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 |---|---|---|
 | 1 | Local infra, database schema, migrations, health check | Done |
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
-| 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Built; final verification pending |
-| 4 | Embeddable chat widget and admin dashboard | Planned |
+| 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Done |
+| 4 | Embeddable chat widget and admin dashboard | In progress (server side built: widget config, per-client CORS, lead and usage reports) |
 | 5 | Production Docker image, Terraform, ECS Fargate deployment | Planned |
+| 6 | Stripe subscriptions and online purchase on thewebwiz.us | Planned |
+| 7 | DevSecOps security review of the whole platform. **Must be complete before go-live.** | Planned (running list: [docs/security-backlog.md](docs/security-backlog.md)) |
 
 ## Run it locally
 
