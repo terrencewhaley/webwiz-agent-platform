@@ -31,6 +31,10 @@ class FakeMessages:
         self.calls: list[dict] = []
 
     async def create(self, **kwargs):
+        # Snapshot the message list as it is NOW. The real SDK serializes at call time;
+        # keeping a live reference would let later appends rewrite recorded history.
+        if "messages" in kwargs:
+            kwargs = {**kwargs, "messages": list(kwargs["messages"])}
         self.calls.append(kwargs)
         item = self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
         if isinstance(item, Exception):

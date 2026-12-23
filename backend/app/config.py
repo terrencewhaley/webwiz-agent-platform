@@ -54,6 +54,14 @@ class Settings(BaseSettings):
     # have implemented generate_reply_with_tools() in llm.py.
     enable_tools: bool = False
 
+    # Longest one Claude call may take before it is abandoned (and retried once).
+    # Bounds how long a visitor's chat can hang if the API stalls.
+    claude_timeout_s: float = 60.0
+
+    # Most Claude round trips one visitor message may use (search, lead, answer...).
+    # A hard cap on latency and runaway token spend.
+    max_agent_turns: int = 4
+
     # Ingestion guardrails
     max_upload_mb: int = 10
     url_fetch_timeout_s: float = 10.0

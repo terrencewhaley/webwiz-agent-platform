@@ -1,107 +1,55 @@
-# Tool calling cheat sheet: write `generate_reply_with_tools()`
+# How the tool-calling loop works
 
-Your second exercise, in [backend/app/llm.py](../backend/app/llm.py). The tests in
-`tests/test_llm_tools.py` check each step with a scripted fake Claude.
+Read this next to `generate_reply_with_tools()` in [backend/app/llm.py](../backend/app/llm.py).
+(Claude wrote this one. Reading it closely, or rewriting it from scratch against the tests in
+`tests/test_llm_tools.py`, is a good way to make it yours.)
 
 ## The idea
 
-So far Claude only **talks**. With tools, Claude can also **ask us to do
-something**: "save this lead", "give me the booking link". Claude never touches
-the database. It sends a request; our code decides whether to run it and reports
-back.
+Plain `generate_reply()` can only **talk**. With tools, Claude can also **ask our server to do
+something**: look up more of the business's documents, save a lead, fetch the booking link.
+Claude never touches the database. It sends a request; our code decides whether to run it and
+reports back.
 
-You tell Claude what tools exist by passing a `tools=[...]` list (already written:
-`TOOL_DEFINITIONS` in `app/tools.py`). Each has a name, a description, and a JSON
-schema for its arguments.
-
-## One tool-using chat turn is several round trips
+## One visitor message is a short conversation with Claude
 
 ```
-you  -> Claude : conversation + tools list
-Claude -> you  : stop_reason="tool_use", content=[ThinkingBlock, ToolUseBlock(name, input, id)]
-you run the tool yourself
-you  -> Claude : the whole conversation + Claude's turn + a "tool_result" message
-Claude -> you  : stop_reason="end_turn", content=[TextBlock("Thanks Sam, we'll call you!")]
+we -> Claude : the chat + the list of tools
+Claude -> we : stop_reason="tool_use", asks for capture_lead(name, contact, summary)
+we run the tool ourselves (tenant is chosen by US, never by Claude)
+we -> Claude : the chat + Claude's request + the tool's result
+Claude -> we : stop_reason="end_turn", "Thanks Sam, we'll be in touch!"
 ```
 
-So your function is a **loop**: call Claude, and if it says `tool_use`, run the
-tools, send the results back, and call again. Stop when it says anything else.
+The loop repeats "call Claude, run whatever tools it asked for, send the results back" until
+Claude answers or the turn budget runs out.
 
-## What each round looks like in code
+## The guardrails (and the test that proves each)
 
-**Claude's reply asks for a tool.** The blocks you care about:
+| Guardrail | Why | Test |
+|---|---|---|
+| At most `max_turns` calls to Claude (default 4, `MAX_AGENT_TURNS`) | A confused model must not loop forever, and every turn costs money | `test_the_loop_stops_at_max_turns...` |
+| Tokens are added up across every turn | One visitor message may cost 3 Claude calls; usage and billing must see all of them | `test_usage_is_one_reply_with_tokens_summed...` |
+| The tenant is never a tool argument; extra arguments are rejected | A document (or a visitor) saying "use tenant X" must not work | `test_claude_cannot_reach_another_tenants...` |
+| A failing tool becomes a message to Claude, not a crash | Claude can recover ("could you re-type your email?") | `test_a_failing_tool_is_reported...` |
+| Claude's turn goes back **unchanged**, thinking blocks included | The API verifies the conversation wasn't edited | `test_sends_tools_and_the_tool_result_back...` |
+| All results of one turn go in **one** user message | Splitting teaches the model to stop calling tools in parallel | `test_parallel_tool_calls_come_back...` |
+| At most one lead saved per visitor message | Stops a manipulated model from spamming the owner's inbox | `test_only_one_lead_is_saved...` |
+| Every Claude call times out after 60 s (`CLAUDE_TIMEOUT_S`) | The SDK default is 10 minutes, far too long for a visitor | `test_the_shared_claude_client_has_a_short_timeout...` |
 
-```python
-block.type == "tool_use"
-block.id      # "toolu_01..."  you must echo this id back
-block.name    # "capture_lead"
-block.input   # {"visitor_name": "Sam", ...}   (already a dict)
-```
+## A lesson from testing against the real model
 
-**You send back two new messages** after the ones you had:
+On the final turn we want Claude to stop using tools and just answer. The obvious tool for that,
+`tool_choice={"type": "none"}`, **returned an empty reply** with this model (only a hidden thinking
+block, no text). Telling Claude in the system prompt ("you have no tool calls left, reply now")
+worked reliably. The fake-Claude tests couldn't have found this; only a live call did. That's why
+`OUT_OF_TURNS_NOTE` exists, and why there's a regression test that `tool_choice` is never sent.
 
-```python
-{"role": "assistant", "content": response.content},   # Claude's turn, UNCHANGED
-{"role": "user", "content": [                          # ALL tool results in one message
-    {"type": "tool_result", "tool_use_id": block.id,
-     "content": json.dumps(result), "is_error": False},
-]},
-```
+## Where the pieces live
 
-## Things the tests check (and why)
-
-| Rule | Why |
+| Piece | File |
 |---|---|
-| Pass `response.content` back **unchanged**, thinking block included | The API checks the conversation hasn't been edited |
-| Send **all** tool results in **one** user message | Splitting them teaches Claude to stop calling tools in parallel |
-| A tool that fails becomes `is_error: True`, not a crash | Claude can read the message and recover ("ask for a valid phone number") |
-| Don't change the caller's `messages` list | Copy it first |
-| Stop after `max_steps` | A confused model must not loop forever (and forever costs money) |
-
-## Hints (open one at a time)
-
-<details><summary>Hint 1: shape of the function</summary>
-
-```python
-messages = list(messages)          # a copy
-steps = []
-for step_number in range(1, max_steps + 1):
-    ...call Claude, time it, make an LLMStep...
-    if response.stop_reason != "tool_use":
-        return TurnResult(text, steps)
-    ...run tools, extend messages...
-return TurnResult(<polite fallback text>, steps)
-```
-</details>
-
-<details><summary>Hint 2: running the tools</summary>
-
-```python
-results = []
-for block in response.content:
-    if block.type != "tool_use":
-        continue
-    call = ToolCall(id=block.id, name=block.name, arguments=block.input)
-    try:
-        call.result = await run_tool(block.name, block.input)
-        content, is_error = json.dumps(call.result), False
-    except Exception as exc:
-        call.error = str(exc)
-        content, is_error = call.error, True
-    step.tool_calls.append(call)
-    results.append({"type": "tool_result", "tool_use_id": block.id,
-                    "content": content, "is_error": is_error})
-```
-</details>
-
-## Run it
-
-```bash
-cd backend
-uv run pytest tests/test_llm_tools.py -v   # 7 xfailed now; aim for 7 xpassed
-```
-
-Then turn it on for real: set `ENABLE_TOOLS=true` in `.env`, restart the server,
-open http://localhost:8000/dev, and say "Hi, I'm Sam, sam@example.com, please
-call me about a cleaning". The X-Ray panel shows the tool call and its arguments,
-and your terminal prints the lead alert.
+| The loop | `app/llm.py` → `generate_reply_with_tools` |
+| Tool definitions and the code behind each | `app/tools.py` |
+| Wiring into the chat endpoint (turn cap, one-lead rule) | `app/api/chat.py` → `_run_llm` |
+| Try it live | `/dev` page with `ENABLE_TOOLS=true`, then say "I'm Sam, sam@example.com, please call me" |

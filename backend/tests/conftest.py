@@ -43,6 +43,7 @@ os.environ.update(
     # change test behavior or let a test call a real API.
     DEBUG="false",
     ENABLE_TOOLS="false",
+    MAX_AGENT_TURNS="4",
     CHAT_MODEL="claude-opus-5-5",
     NOTIFY_BACKEND="console",
     ANTHROPIC_API_KEY="",

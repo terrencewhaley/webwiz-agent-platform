@@ -89,3 +89,11 @@ def test_docs_prefill_examples_are_valid_and_have_no_fake_source_id() -> None:
         for example in examples:
             model.model_validate(example)  # the example must be accepted as-is
             assert "source_id" not in example
+
+
+def test_openai_embedder_does_not_wait_ten_minutes_on_a_stalled_call() -> None:
+    from app.embeddings import OPENAI_TIMEOUT_S, OpenAIEmbedder
+
+    embedder = OpenAIEmbedder("sk-test-not-real", "text-embedding-3-small", 1536)
+    assert embedder.client.timeout == OPENAI_TIMEOUT_S == 20.0
+    assert embedder.client.max_retries == 1

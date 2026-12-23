@@ -1,5 +1,6 @@
 """The tools Claude can use: lead capture and the booking link."""
 
+import json
 import uuid
 
 import pytest
@@ -62,7 +63,7 @@ async def test_a_failed_alert_still_saves_the_lead(client, monkeypatch) -> None:
 async def test_bad_lead_details_are_rejected_with_a_message_for_claude(client, bad) -> None:
     tenant = await create_tenant(client)
     async with SessionLocal() as s:
-        with pytest.raises(ToolError, match="Invalid lead details"):
+        with pytest.raises(ToolError, match="Invalid arguments"):
             await run_tool(s, await s.get(Tenant, uuid.UUID(tenant["id"])), "capture_lead", bad)
     async with SessionLocal() as s:
         assert (await s.scalars(select(Lead))).all() == []
@@ -96,6 +97,92 @@ async def test_unknown_tool_is_an_error(client) -> None:
 
 def test_tool_definitions_are_valid_for_claude() -> None:
     names = {t["name"] for t in TOOL_DEFINITIONS}
-    assert names == {"capture_lead", "get_booking_link"}
+    assert names == {"search_tenant_docs", "capture_lead", "get_booking_link"}
     for tool in TOOL_DEFINITIONS:
         assert tool["description"] and tool["input_schema"]["type"] == "object"
+
+
+# --- search_tenant_docs and the Pydantic-generated definitions ---------------------
+
+
+async def _add_rule(client, tenant_id: str, title: str, content: str) -> None:
+    from tests.conftest import ADMIN_HEADERS
+
+    resp = await client.post(
+        f"/v1/admin/tenants/{tenant_id}/sources/rule",
+        json={"title": title, "content": content},
+        headers=ADMIN_HEADERS,
+    )
+    assert resp.status_code == 201, resp.text
+
+
+async def test_search_tool_is_scoped_to_the_tenant_it_is_given(client) -> None:
+    a = await create_tenant(client, "tenant-a")
+    b = await create_tenant(client, "tenant-b")
+    await _add_rule(client, a["id"], "A prices", "Tenant A charges 50 dollars")
+    await _add_rule(client, b["id"], "B prices", "Tenant B secret price is 999 dollars")
+
+    async with SessionLocal() as s:
+        result = await run_tool(
+            s, await s.get(Tenant, uuid.UUID(a["id"])), "search_tenant_docs", {"query": "Tenant B secret price is 999 dollars"}
+        )
+    texts = [r["text"] for r in result["results"]]
+    assert texts == ["Tenant A charges 50 dollars"]  # B's perfect match is invisible
+    assert result["results"][0]["source"] == "A prices"
+
+
+async def test_search_with_no_documents_returns_an_empty_list_and_a_hint(client) -> None:
+    tenant = await create_tenant(client)
+    async with SessionLocal() as s:
+        result = await run_tool(s, await s.get(Tenant, uuid.UUID(tenant["id"])), "search_tenant_docs", {"query": "hours"})
+    assert result["results"] == [] and "contact details" in result["note"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "message"),
+    [
+        ("search_tenant_docs", {"query": "   "}, "Invalid arguments"),
+        ("search_tenant_docs", {}, "Invalid arguments"),
+        ("search_tenant_docs", {"query": "x" * 501}, "Invalid arguments"),
+        ("search_tenant_docs", {"query": "hours", "tenant_id": "someone-else"}, "tenant_id"),
+        ("capture_lead", {**LEAD, "tenant_id": "someone-else"}, "tenant_id"),
+        ("get_booking_link", {"anything": 1}, "Invalid arguments"),
+        ("search_tenant_docs", "hours", "JSON object"),
+        ("search_tenant_docs", None, "JSON object"),
+    ],
+)
+async def test_bad_or_smuggled_arguments_are_rejected(client, tool, arguments, message) -> None:
+    tenant = await create_tenant(client)
+    async with SessionLocal() as s:
+        with pytest.raises(ToolError, match=message):
+            await run_tool(s, await s.get(Tenant, uuid.UUID(tenant["id"])), tool, arguments)
+
+
+async def test_an_unexpected_failure_becomes_a_safe_tool_error(client, monkeypatch) -> None:
+    tenant = await create_tenant(client)
+
+    async def boom(*args, **kwargs):
+        raise RuntimeError("secret internal detail")
+
+    monkeypatch.setattr("app.tools.search_chunk_hits", boom)
+    async with SessionLocal() as s:
+        with pytest.raises(ToolError) as caught:
+            await run_tool(s, await s.get(Tenant, uuid.UUID(tenant["id"])), "search_tenant_docs", {"query": "hours"})
+    assert "secret internal detail" not in str(caught.value)
+
+
+def test_definitions_come_from_the_validation_models_and_forbid_extras() -> None:
+    by_name = {t["name"]: t for t in TOOL_DEFINITIONS}
+    assert set(by_name) == {"search_tenant_docs", "capture_lead", "get_booking_link"}
+    for tool in TOOL_DEFINITIONS:
+        schema = tool["input_schema"]
+        assert schema["type"] == "object" and schema["additionalProperties"] is False
+        assert "title" not in json.dumps(schema)  # pydantic's noise is stripped
+    assert by_name["search_tenant_docs"]["input_schema"]["required"] == ["query"]
+    assert set(by_name["capture_lead"]["input_schema"]["required"]) == {
+        "visitor_name",
+        "visitor_contact",
+        "inquiry_summary",
+    }
+    for name in ("search_tenant_docs", "capture_lead", "get_booking_link"):
+        assert "tenant" not in json.dumps(by_name[name]["input_schema"]["properties"])  # never a parameter

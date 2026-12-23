@@ -105,3 +105,14 @@ async def test_refusal_returns_a_polite_message() -> None:
     )
     assert reply.text == REFUSAL_REPLY
     assert reply.stop_reason == "refusal"
+
+
+def test_the_shared_claude_client_has_a_short_timeout_and_one_retry(monkeypatch) -> None:
+    """The SDK default is a 10-minute timeout, which would leave a visitor's chat hanging."""
+    from app.llm import get_anthropic_client
+
+    get_anthropic_client.cache_clear()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
+    client = get_anthropic_client()
+    assert client.timeout == 60.0 and client.max_retries == 1
+    get_anthropic_client.cache_clear()

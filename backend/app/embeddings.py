@@ -22,6 +22,10 @@ from app.config import get_settings
 # to keep each request's payload modest.
 OPENAI_BATCH_SIZE = 256
 
+# The SDK default is 10 minutes. An embedding call normally takes well under a second and
+# runs on every visitor message, so a stalled call should fail fast (and retry once).
+OPENAI_TIMEOUT_S = 20.0
+
 
 class EmbeddingConfigError(RuntimeError):
     """The selected embedding backend is missing required configuration."""
@@ -38,7 +42,7 @@ class OpenAIEmbedder:
                 "EMBEDDING_BACKEND=openai requires OPENAI_API_KEY "
                 "(or set EMBEDDING_BACKEND=fake for offline local dev)"
             )
-        self.client = AsyncOpenAI(api_key=api_key)
+        self.client = AsyncOpenAI(api_key=api_key, timeout=OPENAI_TIMEOUT_S, max_retries=1)
         self.model = model
         self.dim = dim
 

@@ -55,7 +55,7 @@ from app.models import Tenant
 from app.pricing import cost_usd, prices_for
 from app.retrieval import TOP_K, ChunkHit, search_chunk_hits
 from app.security import is_valid_admin_key
-from app.tools import TOOL_DEFINITIONS, run_tool
+from app.tools import TOOL_DEFINITIONS, ToolError, run_tool
 from app.usage import record_reply, replies_this_month
 
 log = logging.getLogger(__name__)
@@ -97,9 +97,18 @@ async def _run_llm(
     settings = get_settings()
     client = get_anthropic_client()
     if settings.enable_tools:
+        leads_saved = 0
 
-        async def runner(name: str, arguments: dict) -> dict:
-            return await run_tool(session, tenant, name, arguments)
+        async def runner(name: str, arguments: object) -> dict:
+            # The tenant is bound here, on the server. Claude can't choose it.
+            nonlocal leads_saved
+            if name == "capture_lead" and leads_saved >= 1:
+                # Stops a confused or manipulated model from spamming the owner's inbox.
+                raise ToolError("A lead was already saved for this message. Don't save another.")
+            result = await run_tool(session, tenant, name, arguments)
+            if name == "capture_lead":
+                leads_saved += 1
+            return result
 
         return await generate_reply_with_tools(
             client,
@@ -108,6 +117,7 @@ async def _run_llm(
             messages=history,
             tools=TOOL_DEFINITIONS,
             run_tool=runner,
+            max_turns=settings.max_agent_turns,
         )
 
     started = time.perf_counter()
@@ -162,8 +172,7 @@ def _build_trace(
             )
         )
 
-    total_in = sum(s.input_tokens for s in turn.steps)
-    total_out = sum(s.output_tokens for s in turn.steps)
+    total_in, total_out = turn.input_tokens, turn.output_tokens
     prices = prices_for(model)
     return ChatTrace(
         request_id=str(uuid.uuid4()),
@@ -264,15 +273,12 @@ async def chat(
     search_ms = _ms(t)
 
     # 5. Ask Claude.
-    system_prompt = build_system_prompt(tenant.system_prompt, [h.content for h in hits])
+    system_prompt = build_system_prompt(
+        tenant.system_prompt, [h.content for h in hits], tools_enabled=settings.enable_tools
+    )
     t = time.perf_counter()
     try:
         turn = await _run_llm(session, tenant, system_prompt, history)
-    except NotImplementedError as exc:
-        raise HTTPException(
-            status.HTTP_501_NOT_IMPLEMENTED,
-            _detail(want_trace, UNAVAILABLE_MESSAGE, "ENABLE_TOOLS=true but generate_reply_with_tools() isn't written yet"),
-        ) from exc
     except anthropic.APIError as exc:
         log.exception("Claude request failed")
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, _detail(want_trace, UNAVAILABLE_MESSAGE, f"Claude call failed: {exc}")) from exc
@@ -283,8 +289,8 @@ async def chat(
         session,
         tenant.id,
         settings.chat_model,
-        sum(s.input_tokens for s in turn.steps),
-        sum(s.output_tokens for s in turn.steps),
+        turn.input_tokens,
+        turn.output_tokens,
     )
     await session.commit()
 
@@ -295,8 +301,8 @@ async def chat(
         "chat tenant=%s steps=%d in=%d out=%d lead=%s",
         tenant.slug,
         len(turn.steps),
-        sum(s.input_tokens for s in turn.steps),
-        sum(s.output_tokens for s in turn.steps),
+        turn.input_tokens,
+        turn.output_tokens,
         lead_captured,
     )
 

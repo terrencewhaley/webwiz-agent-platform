@@ -189,14 +189,7 @@ async def test_missing_embeddings_config_is_a_503(client, acme, fake_claude, mon
     assert "OPENAI_API_KEY" not in resp.text  # the reason stays in the server log
 
 
-# --- Tool-calling seam (your generate_reply_with_tools plugs in here) -----------
-
-
-async def test_tools_enabled_but_not_written_yet_is_a_501(client, acme, fake_claude, monkeypatch) -> None:
-    monkeypatch.setattr(get_settings(), "enable_tools", True)
-    resp = await post_chat(client)
-    assert resp.status_code == 501
-    assert fake_claude.messages.calls == []
+# --- Tool-calling seam (the loop itself is tested in test_llm_tools / test_agent_loop) ---
 
 
 async def test_a_captured_lead_is_reported_and_usage_is_summed(client, acme, monkeypatch) -> None:
