@@ -1,0 +1,21 @@
+import { defineConfig } from '@playwright/test'
+
+// Real-browser tests. They use the Google Chrome already installed on this machine
+// (channel: 'chrome'), so no separate browser download is needed.
+export default defineConfig({
+  testDir: './e2e',
+  timeout: 30_000,
+  reporter: [['list']],
+  use: {
+    baseURL: 'http://localhost:5199',
+    channel: 'chrome',
+    headless: true,
+    viewport: { width: 1280, height: 800 },
+  },
+  webServer: {
+    command: 'npm run dev -- --port 5199 --strictPort',
+    url: 'http://localhost:5199',
+    reuseExistingServer: false,
+    timeout: 60_000,
+  },
+})

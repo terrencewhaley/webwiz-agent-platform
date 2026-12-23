@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Everything in this file ends up INSIDE the widget's Shadow DOM, so it can't leak onto the
+ * host website. Going the other way, the host page's selectors can't reach in either; only
+ * inherited properties (font, color...) can, and mount.tsx resets those on the host element.
+ *
+ * Tailwind's preflight styles `html`/`body`, which don't exist inside a shadow root, so the
+ * base text style is set explicitly here.
+ */
+@layer base {
+  #ww-root {
+    font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #111827;
+    -webkit-text-size-adjust: 100%;
+    text-align: left;
+  }
+}

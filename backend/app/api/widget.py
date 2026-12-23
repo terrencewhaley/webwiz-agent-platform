@@ -1,6 +1,9 @@
 """Public widget endpoints (called from the browser on a client's own website)."""
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +15,31 @@ from app.ratelimit import limit_widget_config
 from app.schemas import WidgetConfig
 
 router = APIRouter(tags=["widget"])
+
+# Written by `npm run build` in frontend/ (the folder is git-ignored; Docker builds it in Milestone 5).
+WIDGET_BUNDLE = Path(__file__).resolve().parent.parent / "static" / "widget" / "widget.js"
+
+
+@router.get("/widget.js", include_in_schema=False)
+async def widget_script() -> FileResponse:
+    """The one script a client pastes into their site:
+    <script src="https://YOUR-API/widget.js" data-tenant="their-slug" defer></script>
+    """
+    if not WIDGET_BUNDLE.is_file():
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "The widget hasn't been built yet. Run `npm run build` in frontend/."
+        )
+    return FileResponse(
+        WIDGET_BUNDLE,
+        media_type="text/javascript",
+        headers={
+            # Short cache while the file name isn't versioned; a fingerprinted name (Milestone 5)
+            # would allow a long one.
+            "Cache-Control": "public, max-age=300",
+            # Browsers must run this as a script and never guess it's something else.
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.get(

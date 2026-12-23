@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sunny Side Bakery (a fake client website for developing the widget)</title>
+<style id="host-styles">
+  /* The "client's" own, perfectly normal styling. */
+  body { margin: 0; font: 16px/1.6 Georgia, serif; color: #3b2f2f; background: #fff8ef; }
+  header { background: #7a3e00; color: #fff; padding: 14px 24px; font-size: 20px; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 24px; }
+  h1 { font-size: 32px; margin: 0 0 16px; color: #7a3e00; }
+  .host-btn { background: #7a3e00; color: #fff; padding: 10px 18px; border: 0; border-radius: 6px; font: inherit; }
+  nav { margin-top: 28px; font: 14px system-ui, sans-serif; }
+</style>
+<style id="hostile">
+  /* A deliberately terrible stylesheet, to prove the widget survives other people's CSS.
+     Add ?hostile=0 to the address to switch it off. */
+  html { font-size: 40px !important; }
+  body { font-family: "Comic Sans MS", cursive !important; color: lime !important; line-height: 3 !important;
+         letter-spacing: 4px !important; text-transform: uppercase !important;
+         transform: translateY(0) !important; filter: contrast(1) !important; }
+  * { box-sizing: content-box !important; color: lime !important; font-family: "Comic Sans MS", cursive !important; font-size: 40px !important; }
+  div, p, span, button, input, textarea, form, ul, li, label { display: none !important; }
+  button, input { border: 10px dotted purple !important; padding: 40px !important; width: 3px !important; height: 3px !important; background: red !important; }
+  webwiz-chat-widget { display: none !important; visibility: hidden !important; opacity: 0 !important; }
+</style>
+<script>
+  if (new URLSearchParams(location.search).get('hostile') === '0') document.getElementById('hostile').remove()
+</script>
+</head>
+<body>
+<header>Sunny Side Bakery</header>
+<main>
+  <h1>Fresh bread, every morning</h1>
+  <article>
+    We bake sourdough, rye and seeded loaves at dawn. Come by the shop, or chat with our assistant
+    in the corner of this page. This page is a stand-in for a client's website, so you can work on the widget.
+  </article>
+  <section><button class="host-btn" type="button">Order online</button></section>
+  <nav>
+    <a href="/?hostile=0">Normal host CSS</a> ·
+    <a href="/">Hostile host CSS</a> ·
+    Options: <code>?tenant=your-slug&amp;api=http://localhost:8000</code>
+  </nav>
+</main>
+<script>
+  // Loads the widget exactly like a client's script tag would (see src/widget/main.ts).
+  const q = new URLSearchParams(location.search)
+  const s = document.createElement('script')
+  s.type = 'module'
+  s.src = '/src/widget/main.ts'
+  s.dataset.tenant = q.get('tenant') || 'acme-dental'
+  s.dataset.api = q.get('api') || 'http://localhost:8000'
+  document.body.append(s)
+</script>
+</body>
+</html>

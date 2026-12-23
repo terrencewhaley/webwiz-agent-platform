@@ -4,6 +4,8 @@ A running list, kept as the platform is built, so that the Milestone 7 review (a
 DevSecOps pass over everything) starts from known items instead of from zero.
 Status: **Done** (built and tested), **Open** (not yet), with the milestone where it lands.
 
+**Posture:** proportionate. The first clients are small, local businesses, so the target is the standard, low-cost baseline a good DevSecOps engineer would insist on (the "low-hanging fruit"), not every possible control. Expensive extras are weighed against the infrastructure budget before being added.
+
 **Go-live gate:** Milestone 7 must be complete before the agent goes live (before any real client data is handled).
 
 ## Done
@@ -19,6 +21,7 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Browser access | Per-client origin allow-list; CORS only on chat and widget config, never admin; exact-origin echo; no credentials | `test_widget` |
 | Output safety | Widget color validated as `#rrggbb` (it goes into CSS); dev page renders text only (no `innerHTML`) | `test_widget`, `test_dev` |
 | Abuse | Per-visitor rate limits on chat (20/min) and widget config (60/min): keyed by IP only so fake client names can't dodge it, bounded memory, `X-Forwarded-For` trusted only as configured, 429 with `Retry-After` | `test_ratelimit` |
+| Widget on third-party sites | Shadow DOM isolation both ways; never sends credentials; every response validated at runtime; every request has a timeout; server error text never shown; brand color re-checked before use in CSS; stays invisible when misconfigured; `widget.js` served with `nosniff` | `frontend` unit tests, `frontend/e2e` (real Chrome) |
 | Secrets | `.env` ignored by git; staged changes scanned for keys before each commit | commit process |
 
 ## Open
@@ -28,12 +31,14 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Rate limit in production | Set `TRUSTED_PROXY_COUNT=1` behind the load balancer (0 would lump all visitors together; too high lets visitors spoof their IP). Counters live per server, so the effective limit grows with the number of tasks | M5 |
 | Secrets hygiene | An old Anthropic key from a different organization was replaced. It was created with a 30-day expiry and should lapse on its own, which is accepted. Confirm it has expired before go-live | M7 check |
 | Admin auth | One static key held in the browser. Consider short-lived sessions, rotation, and an IP allow-list | M4d / M7 |
+| Client sites with a strict CSP | A client whose site sets a Content-Security-Policy must allow our domain for scripts and API calls. Document this in the install guide | M4d / M6 |
+| Widget script delivery | `widget.js` has a 5-minute cache and a fixed name. Use fingerprinted file names with long caching, and consider a size budget (React is most of the 73 KB gzipped; Preact would be about a sixth) | M5 |
 | Web security headers | CSP, `nosniff`, `Referrer-Policy` for the admin app and `widget.js`; HTTPS only | M4 / M5 |
 | Secrets in prod | Inject from AWS Secrets Manager; rotation plan; nothing in the image or Terraform state | M5 |
 | Network | RDS not publicly reachable (security group allows only the app); S3 Block Public Access; tight task security group | M5 |
 | IAM | Least-privilege task role; no static AWS keys anywhere; GitHub deploys via OIDC | M5 |
 | Containers | Non-root user, slim base image, minimal packages, image scanning | M5 |
-| Supply chain | `pip-audit` and `npm audit` in CI, lockfiles, Dependabot, review install scripts (npm 11 blocks them by default; keep it that way) | M5 / M7 |
+| Supply chain | `pip-audit` and `npm audit` in CI (`npm audit` is clean today; the frontend has an `npm run audit` script), lockfiles, Dependabot, review install scripts (npm 11 blocks them by default; keep it that way) | M5 / M7 |
 | Email | SES sender verification; SPF, DKIM and DMARC for thewebwiz.us; leave the SES sandbox | M5 |
 | Privacy | Leads and chat text are personal data and pass through OpenAI and Anthropic. Needs a privacy policy, vendor terms review, retention and deletion on request | M7 |
 | Prompt injection | Documents and visitor messages are untrusted. Tool scoping limits the damage; add adversarial test cases | M7 |

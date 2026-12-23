@@ -34,6 +34,7 @@ This is **retrieval-augmented generation (RAG)**: the model never searches anyth
 - **Developer console with an "Agent X-Ray".** With `DEBUG=true`, `/dev` serves a single-file page for chatting with any client's bot while watching what happened: retrieved chunks with similarity scores, the exact prompt Claude received, tool calls, token usage and cost. The trace is only returned to requests with a valid admin key, the page is a 404 in production, and the app refuses to start with debug on outside local/test.
 - **A bounded agent loop.** Claude can search the client's documents, save a lead or fetch the booking link, but never more than a configured number of round trips per visitor message. The tenant is injected by the server and every tool rejects extra arguments, so neither a visitor nor a poisoned document can point a tool at another client's data. Tool failures become messages Claude can recover from, not crashes. Behavior was checked against the live model, not just mocks.
 - **Per-client browser access.** Each client lists the websites allowed to embed its widget. Browser access (CORS) is granted only to origins some active client registered, and each endpoint then re-checks the origin against that client's own list. Admin routes get no CORS headers at all. The widget's brand color is validated as `#rrggbb` because it is placed in CSS.
+- **A widget built for hostile environments.** It lives in a Shadow DOM; its host element resets every inherited property with `!important` (important rules inside a shadow root beat the host page's); Tailwind's `rem` units are converted to pixels so sites that change the root font size can't resize it; it attaches to `<html>` so a `transform` on `<body>` can't move it; it keeps keystrokes from site-wide shortcuts. It never sends cookies, validates every server response, times out every request and stays invisible if misconfigured. Each protection has a test that was verified to fail when the protection is removed.
 - **Usage metering and plan limits.** Every AI reply is logged with its token counts, and each client has a monthly reply limit, so pricing is based on measured cost.
 
 ## Tech stack
@@ -47,7 +48,7 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 | 1 | Local infra, database schema, migrations, health check | Done |
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
 | 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Done |
-| 4 | Embeddable chat widget and admin dashboard | In progress (server side built: widget config, per-client CORS, lead and usage reports) |
+| 4 | Embeddable chat widget and admin dashboard | In progress: server side and widget scaffold built (Shadow DOM, API client, browser-tested isolation); widget UI and admin dashboard next |
 | 5 | Production Docker image, Terraform, ECS Fargate deployment | Planned |
 | 6 | Stripe subscriptions and online purchase on thewebwiz.us | Planned |
 | 7 | DevSecOps security review of the whole platform. **Must be complete before go-live.** | Planned (running list: [docs/security-backlog.md](docs/security-backlog.md)) |
@@ -69,11 +70,25 @@ uv run pytest                         # tests use an isolated webwiz_test databa
 
 `EMBEDDING_BACKEND=fake` (the default in `.env.example`) lets everything run without API keys.
 
+## Embedding the widget
+
+A client pastes one line into their website:
+
+```html
+<script src="https://YOUR-API/widget.js" data-tenant="their-slug" defer></script>
+```
+
+The widget draws itself inside a Shadow DOM so the host site's CSS can't break it and its CSS can't leak out.
+That claim is tested in real Chrome against a deliberately hostile stylesheet (see `frontend/e2e`). Build it with
+`cd frontend && npm run build`; the API then serves it at `/widget.js`. See [docs/widget-ui-guide.md](docs/widget-ui-guide.md).
+
 ## Repository layout
 
 ```
 backend/app/api/          HTTP routes (health, admin, chat, dev console)
-backend/app/static/       dev console page (served only when DEBUG=true)
+backend/app/static/       dev console page (served only when DEBUG=true); widget build output
+frontend/                 the embeddable widget: Vite + React + TypeScript + Tailwind 3 (Node 24)
+frontend/e2e/             real-Chrome tests, including a deliberately hostile host page
 backend/app/ingestion/    extract text, chunk, safe URL fetch, per-source replace
 backend/app/retrieval.py  tenant-scoped vector search
 backend/app/llm.py        Claude replies

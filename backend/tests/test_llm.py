@@ -116,3 +116,10 @@ def test_the_shared_claude_client_has_a_short_timeout_and_one_retry(monkeypatch)
     client = get_anthropic_client()
     assert client.timeout == 60.0 and client.max_retries == 1
     get_anthropic_client.cache_clear()
+
+
+def test_replies_are_requested_as_plain_text() -> None:
+    """The chat window shows text exactly as written, so markdown would appear as literal asterisks."""
+    from app.llm import RULES
+
+    assert "plain text only" in RULES and "no markdown" in RULES

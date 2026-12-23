@@ -28,3 +28,9 @@ dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Frontend build output and test artifacts
+backend/app/static/widget/
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/screenshots/

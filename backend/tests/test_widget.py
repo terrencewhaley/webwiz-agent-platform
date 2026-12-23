@@ -155,3 +155,28 @@ async def test_localhost_preflight_only_in_debug(client, monkeypatch) -> None:
     assert (await client.options("/v1/chat", headers=headers)).status_code == 403
     monkeypatch.setattr(get_settings(), "debug", True)
     assert (await client.options("/v1/chat", headers=headers)).status_code == 204
+
+
+# --- /widget.js (the script clients paste into their site) ---------------------------------
+
+
+async def test_widget_script_is_served_as_javascript_that_browsers_may_not_reinterpret(client, monkeypatch, tmp_path) -> None:
+    bundle = tmp_path / "widget.js"
+    bundle.write_text("var WebWizWidget=1;")
+    monkeypatch.setattr("app.api.widget.WIDGET_BUNDLE", bundle)
+
+    resp = await client.get("/widget.js")
+    assert resp.status_code == 200 and resp.text == "var WebWizWidget=1;"
+    assert resp.headers["content-type"].startswith("text/javascript")
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert "max-age" in resp.headers["cache-control"]
+
+
+async def test_widget_script_says_what_to_do_when_it_has_not_been_built(client, monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr("app.api.widget.WIDGET_BUNDLE", tmp_path / "missing.js")
+    resp = await client.get("/widget.js")
+    assert resp.status_code == 404 and "npm run build" in resp.json()["detail"]
+
+
+async def test_widget_script_is_not_listed_in_the_api_docs(client) -> None:
+    assert "/widget.js" not in (await client.get("/openapi.json")).json()["paths"]
