@@ -33,6 +33,7 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 |---|---|---|
 | Rate limit in production | Set `TRUSTED_PROXY_COUNT=1` behind the load balancer (0 would lump all visitors together; too high lets visitors spoof their IP). Counters live per server, so the effective limit grows with the number of tasks | M5 |
 | Secrets hygiene | An old Anthropic key from a different organization was replaced. It was created with a 30-day expiry and should lapse on its own, which is accepted. Confirm it has expired before go-live | M7 check |
+| Admin key in production | Locally `.env` is fine (git-ignored, only on your Mac). In production the key lives in AWS Secrets Manager, not a file: change it by updating the secret and redeploying (about two minutes). Add an optional `ADMIN_API_KEY_PREVIOUS` so a rotation has an overlap with no lockout. Generate keys with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and keep them in a password manager | M5 |
 | Admin auth | One static key. Consider short-lived sessions, rotation, an IP allow-list or a second factor. The dashboard is reachable by anyone who knows the URL (it needs the key to do anything) | M7 |
 | Creating clients | The create-or-update API replaces an existing client with the same slug; only the dashboard's form checks for duplicates. Consider a create-only endpoint | M7 |
 | Client sites with a strict CSP | A client whose site sets a Content-Security-Policy must allow our domain for scripts and API calls. Document this in the install guide | M4d / M6 |

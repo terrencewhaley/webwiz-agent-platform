@@ -238,6 +238,9 @@ test.describe('one client', () => {
   })
 
   test('a rejected key in the middle of a session signs you out cleanly', async ({ page }) => {
+    // Let the Knowledge tab finish loading first; otherwise its in-flight request meets the 401
+    // below and signs us out before the click (that race made this test flaky).
+    await expect(page.getByText('Homepage FAQ')).toBeVisible()
     await page.unroute('**/v1/admin/**')
     await page.route('**/v1/admin/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"nope"}' }))
     await page.getByRole('link', { name: 'Leads' }).click()
