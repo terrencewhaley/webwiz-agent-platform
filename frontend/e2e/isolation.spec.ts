@@ -64,12 +64,13 @@ test.describe('on a page with hostile CSS', () => {
     await expect(launcher(page)).toBeVisible()
   })
 
-  test('the widget is still there, in the bottom-right corner', async ({ page }) => {
+  test('the widget is still there, centered at the bottom', async ({ page }) => {
     // The page tries: webwiz-chat-widget {display:none !important}, body {transform: ...}, * {display...}
     const box = (await launcher(page).boundingBox())!
     expect(box.width).toBeGreaterThan(40)
     const viewport = page.viewportSize()!
-    expect(viewport.width - (box.x + box.width)).toBeLessThan(40)
+    expect(box.x + box.width / 2).toBeGreaterThan(viewport.width / 2 - 60)
+    expect(box.x + box.width / 2).toBeLessThan(viewport.width / 2 + 60)
     expect(viewport.height - (box.y + box.height)).toBeLessThan(40)
   })
 
@@ -109,9 +110,10 @@ test.describe('on a page with hostile CSS', () => {
     await launcher(page).click()
     const message = page.locator('[data-ww="messages"] p').first()
     await expect(message).toBeVisible()
-    expect(await message.evaluate((el) => getComputedStyle(el).fontSize)).toBe('14px')
+    expect(await message.evaluate((el) => getComputedStyle(el).fontSize)).toBe('46px') // the large greeting
+    await page.waitForTimeout(500) // the panel widens as it opens
     const panel = (await page.locator('[data-ww="panel"]').boundingBox())!
-    expect(panel.width).toBeLessThanOrEqual(360 + 1)
+    expect(panel.width).toBeLessThanOrEqual(780 + 1)
   })
 
   test('a conversation works', async ({ page }) => {

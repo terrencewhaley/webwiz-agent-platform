@@ -1,42 +1,30 @@
-# Your guide to building the widget UI
+# Guide to the widget UI
 
-This is the part of Milestone 4 that's yours. Everything underneath it is built and tested, so
-you can stay in familiar territory: React components and Tailwind.
+## What is built
 
-## What you own
-
-- **`frontend/src/widget/ChatWidget.tsx`** replaces the plain starter with your design.
-- Any new components or helper files you add next to it in `frontend/src/widget/`.
-
-You don't need to touch the other files, but reading them is worthwhile:
+The chat bar is in place: a slim bar at the bottom of the page that opens into a panel.
 
 | File | What it does |
 |---|---|
-| `useChat.ts` | All the chat logic: messages, sending, errors, retry. Your UI just draws its output. |
-| `api.ts` | Talks to the server. Safe by design: no cookies, timeouts, validated responses. |
-| `mount.tsx` | Builds the sealed-off Shadow DOM box the widget lives in. |
-| `color.ts` | Brand-color helpers (`readableTextColor` picks white or dark text for a background). |
-| `main.ts` | The entry point that reads `data-tenant` from the client's script tag. |
+| `ChatWidget.tsx` | The bar and panel: greeting, conversation, errors, listening screen |
+| `AnswerCards.tsx` | The cards a reply can carry: choices, times, contact details, link |
+| `cards.ts` | The card types (the contract with `/v1/chat`) and the https-only link check |
+| `voice.ts` | What the widget needs from a microphone. No mic buttons appear without it |
+| `palette.ts` | Turns one brand color into a full, readable color scheme |
+| `motion.ts` | Scripted movement; skipped for visitors who prefer reduced motion |
+| `useChat.ts`, `api.ts`, `mount.tsx`, `color.ts`, `main.ts` | As before: chat logic, server calls, Shadow DOM, color checks, entry point |
 
-## The deal your component gets
+**Not connected yet:** the server doesn't return cards, and nothing passes `voice` to `ChatWidget`.
+Until then the widget works as a text chat.
 
-```tsx
-interface ChatWidgetProps {
-  config: { business_name: string; welcome_message: string; theme_color: string }
-  chat: {
-    messages: { id: number; role: 'user' | 'assistant'; content: string }[] // starts with the greeting
-    status: 'idle' | 'sending' | 'error'
-    error: { kind: string; message: string; retryAfterSeconds?: number } | null // message is ready to show
-    leadCaptured: boolean // the assistant saved the visitor's details
-    send(text: string): Promise<void>
-    retry(): Promise<void> // after an error
-    reset(): void // start over
-  }
-}
-```
+Using a card always sends an ordinary chat message (`"2 Sourdough, 1 Rye"`), so cards add no new way
+to write data. It also means each tap counts as one AI reply against the client's monthly limit.
 
-Brand color: use the Tailwind classes `bg-accent`, `text-accent`, `border-accent` and `text-on-accent`
-(text that is readable on the accent color). They follow each client's `theme_color` automatically.
+## Colors
+
+Use `bg-accent` / `text-on-accent` for the exact brand color, and `surface`, `bright`, `card` and
+`muted` for the shades made from it. Text on any of them stays readable for every brand color
+(`palette.test.ts` checks this), so don't put other colors under text.
 
 ## Run it
 

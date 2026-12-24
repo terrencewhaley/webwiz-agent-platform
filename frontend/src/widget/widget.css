@@ -20,3 +20,39 @@
     text-align: left;
   }
 }
+
+/* Movement. Finished looks live in the components; these only describe where things come FROM,
+   so nothing is hidden if an animation doesn't run. */
+@layer components {
+  .ww-press { transition: transform 0.16s ease-out; }
+  .ww-press:not(:disabled):active { transform: scale(0.94); }
+  .ww-word { animation: ww-word 0.32s ease-out; }
+  .ww-come { animation: ww-come 0.4s ease-out; }
+  .ww-print { animation: ww-print 0.5s cubic-bezier(0.2, 0.9, 0.3, 1); }
+  .ww-stamp { animation: ww-stamp 0.45s ease-out; }
+  .ww-draw { animation: ww-draw 0.35s 0.3s ease-out backwards; }
+  .ww-stagger > * { animation: ww-come 0.46s cubic-bezier(0.2, 1.1, 0.3, 1) backwards; }
+  .ww-stagger > *:nth-child(2) { animation-delay: 0.06s; }
+  .ww-stagger > *:nth-child(3) { animation-delay: 0.12s; }
+  .ww-stagger > *:nth-child(4) { animation-delay: 0.18s; }
+  .ww-stagger > *:nth-child(n + 5) { animation-delay: 0.24s; }
+  .ww-beat { display: block; width: 5px; border-radius: 3px; background: var(--ww-bright); }
+  .ww-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: ww-dot 1.2s infinite; }
+  .ww-dot:nth-child(2) { animation-delay: 0.15s; }
+  .ww-dot:nth-child(3) { animation-delay: 0.3s; }
+  .ww-wave { display: block; animation: ww-wave 1s infinite ease-in-out; }
+  .ww-scroll { scrollbar-width: thin; }
+  #ww-root :is(button, a):focus-visible { outline: 3px solid currentColor; outline-offset: -4px; }
+}
+
+@keyframes ww-word { from { transform: translateY(0.5em); opacity: 0; } }
+@keyframes ww-come { from { transform: translateY(32px) scale(0.95); opacity: 0; } }
+@keyframes ww-print { from { clip-path: inset(0 0 100% 0); transform: translateY(-14px); } }
+@keyframes ww-stamp { 0% { transform: scale(0.2); } 60% { transform: scale(1.18); } }
+@keyframes ww-draw { from { stroke-dashoffset: 44; } }
+@keyframes ww-dot { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(-4px); } }
+@keyframes ww-wave { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  #ww-root *, #ww-root *::before, #ww-root *::after { animation: none !important; transition: none !important; }
+}
