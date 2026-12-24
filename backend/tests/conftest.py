@@ -125,3 +125,13 @@ async def create_tenant(client, slug: str = "acme-dental", **overrides) -> dict:
     resp = await client.post("/v1/admin/tenants", json=body, headers=ADMIN_HEADERS)
     assert resp.status_code == 200, resp.text
     return resp.json()
+
+
+@pytest.fixture(autouse=True)
+def _no_real_backoff_waits(monkeypatch):
+    """Retries (app/retry.py) back off for real in production; tests must not sleep."""
+
+    async def instant(_seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr("app.retry._sleep", instant)

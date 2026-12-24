@@ -19,6 +19,8 @@ export interface WidgetConfig {
   theme_color: string
   /** The client chose to offer a microphone button. */
   voice_enabled: boolean
+  /** The client's own tap-to-ask questions (up to 3). Empty means the built-in ones. */
+  starter_prompts: string[]
 }
 
 export interface ChatMessage {
@@ -72,6 +74,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+const MAX_STARTERS = 3
+const MAX_STARTER_LENGTH = 60 // same limits as the server; counted in characters, so an emoji is one
+
+/** The usable starter questions. Anything odd is dropped (never an error): the built-ins fill in. */
+export function parseStarters(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter((item): item is string => typeof item === 'string' && item.trim() !== '' && [...item].length <= MAX_STARTER_LENGTH)
+    .map((item) => item.trim())
+    .slice(0, MAX_STARTERS)
+}
+
 export function parseWidgetConfig(value: unknown): WidgetConfig {
   if (
     !isRecord(value) ||
@@ -86,6 +100,7 @@ export function parseWidgetConfig(value: unknown): WidgetConfig {
     welcome_message: value.welcome_message,
     theme_color: value.theme_color,
     voice_enabled: value.voice_enabled === true, // anything else, or missing, means off
+    starter_prompts: parseStarters(value.starter_prompts),
   }
 }
 

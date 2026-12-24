@@ -96,4 +96,4 @@ def test_openai_embedder_does_not_wait_ten_minutes_on_a_stalled_call() -> None:
 
     embedder = OpenAIEmbedder("sk-test-not-real", "text-embedding-3-small", 1536)
     assert embedder.client.timeout == OPENAI_TIMEOUT_S == 20.0
-    assert embedder.client.max_retries == 1
+    assert embedder.client.max_retries == 0  # app/retry.py does the retrying

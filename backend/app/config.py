@@ -55,9 +55,16 @@ class Settings(BaseSettings):
     # have implemented generate_reply_with_tools() in llm.py.
     enable_tools: bool = False
 
-    # Longest one Claude call may take before it is abandoned (and retried once).
+    # Longest one Claude call may take before it is abandoned.
     # Bounds how long a visitor's chat can hang if the API stalls.
     claude_timeout_s: float = 60.0
+
+    # Retries for transient Claude / OpenAI failures (see app/retry.py): exponential backoff
+    # with jitter, capped by attempts AND a total time budget so a visitor never waits long.
+    llm_max_attempts: int = Field(default=3, ge=1, le=6)
+    llm_retry_base_delay_s: float = Field(default=0.5, ge=0)
+    llm_retry_max_delay_s: float = Field(default=4.0, ge=0)
+    llm_retry_budget_s: float = Field(default=20.0, ge=0)
 
     # Most Claude round trips one visitor message may use (search, lead, answer...).
     # A hard cap on latency and runaway token spend.

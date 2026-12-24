@@ -139,6 +139,7 @@ function NewClientForm({ existingSlugs, onCancel }: { existingSlugs: string[]; o
       welcome_message: 'Hi! How can I help you today?',
       theme_color: '#2563eb',
       voice_enabled: false,
+      starter_prompts: [],
     }
     try {
       const tenant = await api.saveTenant(input)

@@ -16,6 +16,7 @@ from functools import lru_cache
 from anthropic import AsyncAnthropic
 
 from app.config import get_settings
+from app.retry import with_retries
 from app.tools import CARD_TOOLS, ToolError
 
 log = logging.getLogger(__name__)
@@ -44,7 +45,10 @@ TOOLS_GUIDE = """## Tools
 - search_tenant_docs: if the business information above doesn't answer the question, \
 search for it before saying you don't know. Use short, specific queries.
 - capture_lead: save the visitor's name and email or phone, but only after they have \
-clearly shared both and agreed to be contacted. Never guess or invent details.
+clearly shared both and agreed to be contacted. Never guess or invent details. Also set \
+intent (quote, booking, question or other) and urgency (urgent only if they need help today, \
+right away or describe an emergency; low if just browsing) from what the visitor said, so the \
+owner knows who to call first.
 - get_booking_link: share the online booking link when a visitor wants to book. It shows \
 as a button, so don't write the address yourself.
 - offer_choices, offer_times, ask_contact_details: show tap-to-answer cards under your \
@@ -87,9 +91,10 @@ def get_anthropic_client() -> AsyncAnthropic:
     settings = get_settings()
     # An empty key becomes None so the SDK falls back to the ANTHROPIC_API_KEY env var.
     # The timeout matters: the SDK default is 10 minutes, far too long for a visitor
-    # staring at a chat bubble. One retry covers a transient stall.
+    # staring at a chat bubble. Retries are handled by app/retry.py (backoff + jitter, bounded),
+    # so the SDK's own retry is off; otherwise the two would multiply.
     return AsyncAnthropic(
-        api_key=settings.anthropic_api_key or None, timeout=settings.claude_timeout_s, max_retries=1
+        api_key=settings.anthropic_api_key or None, timeout=settings.claude_timeout_s, max_retries=0
     )
 
 
@@ -102,11 +107,14 @@ async def generate_reply(
     max_tokens: int = 16000,
 ) -> Reply:
     
-    response = await client.messages.create(
-        model=model,
-        system=system_prompt,
-        messages=messages,
-        max_tokens=max_tokens,
+    response = await with_retries(
+        lambda: client.messages.create(
+            model=model,
+            system=system_prompt,
+            messages=messages,
+            max_tokens=max_tokens,
+        ),
+        what="Claude call",
     )
 
     if response.stop_reason == 'refusal':
@@ -225,12 +233,15 @@ async def generate_reply_with_tools(
     for turn in range(1, max_turns + 1):
         is_last_turn = turn == max_turns
         started = time.perf_counter()
-        response = await client.messages.create(
-            model=model,
-            system=system_prompt + OUT_OF_TURNS_NOTE if is_last_turn else system_prompt,
-            messages=conversation,
-            max_tokens=max_tokens,
-            tools=tools,  # kept even on the last turn: earlier tool blocks need their definitions
+        response = await with_retries(
+            lambda: client.messages.create(
+                model=model,
+                system=system_prompt + OUT_OF_TURNS_NOTE if is_last_turn else system_prompt,
+                messages=conversation,
+                max_tokens=max_tokens,
+                tools=tools,  # kept even on the last turn: earlier tool blocks need their definitions
+            ),
+            what="Claude call",
         )
         step = LLMStep(
             step=turn,

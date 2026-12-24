@@ -9,7 +9,9 @@ from moto import mock_aws
 from app.notify import SUBJECT, ConsoleNotifier, SesNotifier, format_alert
 
 TENANT = SimpleNamespace(business_name="Acme Dental", alert_email="owner@acme.example")
-LEAD = SimpleNamespace(visitor_name="Sam", visitor_contact="sam@example.com", inquiry_summary="Cleaning")
+LEAD = SimpleNamespace(
+    visitor_name="Sam", visitor_contact="sam@example.com", inquiry_summary="Cleaning", intent="other", urgency="normal"
+)
 
 
 def test_alert_text_has_everything_the_owner_needs() -> None:

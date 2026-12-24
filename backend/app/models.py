@@ -8,10 +8,12 @@ through `sources` to find its tenant.
 
 import uuid
 from datetime import datetime
+from typing import Literal, get_args
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -69,6 +71,10 @@ class Tenant(Base):
         ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
     )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    # Up to 3 tap-to-ask questions on the widget's opening screen. Empty = the built-in three.
+    starter_prompts: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=False, server_default=text("'{}'::text[]")
+    )
     # What the embeddable widget shows. theme_color is validated as #rrggbb on the way in
     # (see schemas.py), which is what makes it safe to place inside the widget's CSS.
     welcome_message: Mapped[str] = mapped_column(
@@ -129,16 +135,30 @@ class KnowledgeChunk(Base):
     )
 
 
+# What a visitor wants and how soon. Fixed lists: the assistant picks one, the database
+# refuses anything else, and the dashboard and alert email can rely on them.
+LeadIntent = Literal["quote", "booking", "question", "other"]
+LeadUrgency = Literal["low", "normal", "urgent"]
+LEAD_INTENTS = get_args(LeadIntent)
+LEAD_URGENCIES = get_args(LeadUrgency)
+
+
 class Lead(Base):
     """A lead captured by the agent's `capture_lead` tool."""
 
     __tablename__ = "leads"
+    __table_args__ = (
+        CheckConstraint("intent IN ('quote', 'booking', 'question', 'other')", name="ck_leads_intent"),
+        CheckConstraint("urgency IN ('low', 'normal', 'urgent')", name="ck_leads_urgency"),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     tenant_id: Mapped[uuid.UUID] = _tenant_fk()
     visitor_name: Mapped[str] = mapped_column(String(255), nullable=False)
     visitor_contact: Mapped[str] = mapped_column(String(255), nullable=False)
     inquiry_summary: Mapped[str | None] = mapped_column(Text)
+    intent: Mapped[str] = mapped_column(String(20), nullable=False, server_default="other")
+    urgency: Mapped[str] = mapped_column(String(20), nullable=False, server_default="normal")
     notified_via_aws: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )

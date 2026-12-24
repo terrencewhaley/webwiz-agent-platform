@@ -20,6 +20,8 @@ export interface Tenant {
   welcome_message: string
   theme_color: string
   voice_enabled: boolean
+  /** Up to 3 tap-to-ask questions on the chat's opening screen. Empty = the built-in ones. */
+  starter_prompts: string[]
   created_at: string
 }
 
@@ -52,6 +54,9 @@ export interface Lead {
   visitor_name: string
   visitor_contact: string
   inquiry_summary: string | null
+  /** What the visitor wants and how soon, chosen by the assistant from fixed lists. */
+  intent: 'quote' | 'booking' | 'question' | 'other'
+  urgency: 'low' | 'normal' | 'urgent'
   notified_via_aws: boolean
   created_at: string
 }

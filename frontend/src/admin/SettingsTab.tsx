@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { toTenantInput, type Tenant, type TenantInput } from './api'
 import { sanitizeColor } from '../widget/color'
 import { buildPalette } from '../widget/palette'
+import { MAX_STARTERS as STARTER_LIMIT, startersFor } from '../widget/starters'
 import { useAdmin } from './context'
 import { formatInt, parseLines } from './format'
 import { messageOf } from './hooks'
@@ -21,6 +22,7 @@ interface FormState {
   welcome_message: string
   theme_color: string
   voice_enabled: boolean
+  starter_prompts: string
   allowed_origins: string
   monthly_reply_limit: string
 }
@@ -35,6 +37,7 @@ function toForm(tenant: Tenant): FormState {
     welcome_message: tenant.welcome_message,
     theme_color: tenant.theme_color,
     voice_enabled: tenant.voice_enabled,
+    starter_prompts: tenant.starter_prompts.join('\n'),
     allowed_origins: tenant.allowed_origins.join('\n'),
     monthly_reply_limit: String(tenant.monthly_reply_limit),
   }
@@ -51,10 +54,21 @@ function toInput(tenant: Tenant, form: FormState): TenantInput {
     welcome_message: form.welcome_message.trim(),
     theme_color: form.theme_color.trim().toLowerCase(),
     voice_enabled: form.voice_enabled,
+    starter_prompts: parseLines(form.starter_prompts),
     // Tidy first, THEN remove duplicates, so "https://a.com/" and "https://a.com" count as one.
     allowed_origins: [...new Set(parseLines(form.allowed_origins).map((o) => o.replace(/\/+$/, '').toLowerCase()))],
     monthly_reply_limit: Number(form.monthly_reply_limit),
   }
+}
+
+const MAX_STARTERS = STARTER_LIMIT
+const MAX_STARTER_LENGTH = 60 // same limits as the server
+
+function startersError(text: string): string | null {
+  const lines = parseLines(text)
+  if (lines.length > MAX_STARTERS) return `Use at most ${MAX_STARTERS} questions (one per line).`
+  const long = lines.find((line) => [...line].length > MAX_STARTER_LENGTH)
+  return long ? `“${long.slice(0, 24)}…” is longer than ${MAX_STARTER_LENGTH} characters.` : null
 }
 
 function validate(form: FormState) {
@@ -66,6 +80,7 @@ function validate(form: FormState) {
     calendar_url: !form.calendar_url.trim() || /^https?:\/\/\S+$/i.test(form.calendar_url.trim()) ? null : 'Use a full web address starting with https://',
     welcome_message: form.welcome_message.trim() && form.welcome_message.length <= 500 ? null : 'Enter a greeting (up to 500 characters).',
     theme_color: COLOR.test(form.theme_color.trim()) ? null : 'Use a color like #2563eb.',
+    starter_prompts: startersError(form.starter_prompts),
     allowed_origins: badOrigin ? `“${badOrigin}” should look like https://example.com (no page path).` : null,
     monthly_reply_limit: Number.isInteger(limit) && limit >= 0 && limit <= 1_000_000 ? null : 'Enter a whole number from 0 to 1,000,000.',
   }
@@ -142,6 +157,15 @@ export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (ten
         <div className="grid gap-6 lg:grid-cols-2">
           <div className="space-y-4">
             <TextInput label="Greeting" value={form.welcome_message} onChange={(e) => set('welcome_message')(e.target.value)} error={show('welcome_message')} />
+            <TextArea
+              label="Starter questions (optional)"
+              value={form.starter_prompts}
+              onChange={(e) => set('starter_prompts')(e.target.value)}
+              placeholder={'Do you take walk-ins?\nWhere do I park?\nWhat does a first visit cost?'}
+              hint="Up to 3, one per line: the questions visitors can tap to start. Leave empty to use “What are your hours?”, “What do you charge?” and “Can I book a time?”."
+              error={show('starter_prompts')}
+              className="min-h-24"
+            />
             <div className="space-y-1.5">
               <label htmlFor="theme-hex" className="caption block">
                 Brand color
@@ -180,7 +204,7 @@ export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (ten
               </span>
             </label>
           </div>
-          <ChatPreview name={form.business_name} greeting={form.welcome_message} color={accent} />
+          <ChatPreview name={form.business_name} greeting={form.welcome_message} color={accent} starters={parseLines(form.starter_prompts).slice(0, MAX_STARTERS)} />
         </div>
       </Card>
 
@@ -250,7 +274,7 @@ export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (ten
  * (buildPalette), so what you see here is the colors visitors get. Inline styles, because the
  * widget's own CSS lives inside its Shadow DOM and doesn't exist on this page.
  */
-function ChatPreview({ name, greeting, color }: { name: string; greeting: string; color: string }) {
+function ChatPreview({ name, greeting, color, starters }: { name: string; greeting: string; color: string; starters: string[] }) {
   const p = useMemo(() => buildPalette(color), [color])
   return (
     <div
@@ -267,7 +291,7 @@ function ChatPreview({ name, greeting, color }: { name: string; greeting: string
       </p>
       <p className="mt-2 text-xl font-bold leading-snug">{greeting || 'Greeting'}</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
-        {['Opening hours', 'Book a visit'].map((label) => (
+        {startersFor(starters).slice(0, 2).map(({ text: label }) => (
           <span key={label} className="rounded-2xl px-3 py-3 text-sm font-bold" style={{ background: p.card, color: p.surface }}>
             {label}
           </span>

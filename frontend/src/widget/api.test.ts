@@ -12,7 +12,7 @@ import {
 const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' }, ...init })
 
-const CONFIG = { business_name: 'Acme Dental', welcome_message: 'Hi!', theme_color: '#0f766e', voice_enabled: true }
+const CONFIG = { business_name: 'Acme Dental', welcome_message: 'Hi!', theme_color: '#0f766e', voice_enabled: true, starter_prompts: [] }
 
 function apiWith(fetchMock: ReturnType<typeof vi.fn>) {
   return createApi('https://api.example.com/', fetchMock as unknown as typeof fetch)
@@ -111,6 +111,16 @@ describe('errors become a small set of kinds (never the server text)', () => {
     expect(parseWidgetConfig(CONFIG).voice_enabled).toBe(true)
     expect(parseWidgetConfig(older).voice_enabled).toBe(false)
     expect(parseWidgetConfig({ ...older, voice_enabled: 'yes' }).voice_enabled).toBe(false)
+  })
+
+  it('starter questions: kept when valid, and anything odd is dropped rather than an error', () => {
+    const starters = (value: unknown) => parseWidgetConfig({ ...CONFIG, starter_prompts: value }).starter_prompts
+    expect(starters(['Do you take walk-ins?', ' Where do I park? '])).toEqual(['Do you take walk-ins?', 'Where do I park?'])
+    expect(starters(['a', 'b', 'c', 'd'])).toEqual(['a', 'b', 'c']) // at most 3
+    expect(starters(['ok', '', '   ', 5, null, 'x'.repeat(61)])).toEqual(['ok']) // blanks, non-text and over-long are dropped
+    expect(starters('Do you take walk-ins?')).toEqual([]) // not a list
+    const { starter_prompts: _s, ...older } = CONFIG
+    expect(parseWidgetConfig(older).starter_prompts).toEqual([]) // an older server that doesn't send them
   })
 
   it('a chat reply with the wrong shape is rejected', async () => {

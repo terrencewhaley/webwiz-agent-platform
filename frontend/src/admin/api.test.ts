@@ -24,6 +24,7 @@ const TENANT: Tenant = {
   welcome_message: 'Hi',
   theme_color: '#2563eb',
   voice_enabled: false,
+  starter_prompts: [],
   created_at: '2026-12-01T00:00:00Z',
 }
 

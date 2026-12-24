@@ -43,7 +43,7 @@ async def test_leads_are_listed_newest_first_and_only_for_that_client(client) ->
 
     leads = (await client.get(f"/v1/admin/tenants/{a['id']}/leads", headers=H)).json()
     assert [lead["visitor_name"] for lead in leads] == ["Newer", "Older"]
-    assert set(leads[0]) == {"id", "visitor_name", "visitor_contact", "inquiry_summary", "notified_via_aws", "created_at"}
+    assert set(leads[0]) == {"id", "visitor_name", "visitor_contact", "inquiry_summary", "intent", "urgency", "notified_via_aws", "created_at"}
 
 
 async def test_leads_limit_and_errors(client) -> None:

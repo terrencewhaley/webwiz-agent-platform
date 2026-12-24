@@ -29,6 +29,10 @@ monthly limit, about 5 Claude calls and about $0.08 in Claude cost per completed
 (roughly 14,000 tokens in, 1,200 out). A client with a big document set may see extra search calls.
 A Starter plan (300 replies) therefore covers roughly 75 full orders, not 300.
 
+**Starter questions.** The three tap-to-ask questions on the opening screen come from the client's
+Settings (up to 3, one per line, 60 characters each) via `starter_prompts` in the widget config. With none
+set the widget uses its own (`starters.ts`). Custom ones get a neutral icon, because we can't know their topic.
+
 **The admin preview.** The chat-window picture on the Settings tab is drawn from the same
 `buildPalette` colors as the real widget, so a client sees the colors visitors will get.
 

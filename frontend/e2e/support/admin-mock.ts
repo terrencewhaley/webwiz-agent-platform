@@ -28,6 +28,7 @@ export function makeServer() {
       welcome_message: 'Hi! How can I help you today?',
       theme_color: '#2563eb',
       voice_enabled: false,
+      starter_prompts: [],
       created_at: '2026-12-01T00:00:00Z',
     },
   ]
@@ -36,8 +37,8 @@ export function makeServer() {
     { id: 's-faq', tenant_id: ACME_ID, title: 'Homepage FAQ', source_type: 'url', s3_key: null, source_url: 'https://acme.example/faq', last_synced_at: '2026-12-21T10:00:00Z', chunk_count: 3, raw_text: '' },
   ]
   const leads = [
-    { id: 'l1', visitor_name: 'Sam Rivera', visitor_contact: 'sam@example.com', inquiry_summary: 'Wants a cleaning', notified_via_aws: true, created_at: '2026-12-22T15:30:00Z' },
-    { id: 'l2', visitor_name: '=HYPERLINK("http://evil.example","x")', visitor_contact: '555-123-4567', inquiry_summary: null, notified_via_aws: false, created_at: '2026-12-21T09:00:00Z' },
+    { id: 'l1', visitor_name: 'Sam Rivera', visitor_contact: 'sam@example.com', inquiry_summary: 'Wants a cleaning', intent: 'booking', urgency: 'urgent', notified_via_aws: true, created_at: '2026-12-22T15:30:00Z' },
+    { id: 'l2', visitor_name: '=HYPERLINK("http://evil.example","x")', visitor_contact: '555-123-4567', inquiry_summary: null, intent: 'other', urgency: 'normal', notified_via_aws: false, created_at: '2026-12-21T09:00:00Z' },
   ]
   const calls: Call[] = []
   return { tenants, sources, leads, calls }

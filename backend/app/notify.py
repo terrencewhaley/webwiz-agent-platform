@@ -20,6 +20,11 @@ from app.models import Lead, Tenant
 
 # Fixed subject: visitor-supplied text never goes into an email header.
 SUBJECT = "New lead from your website chat"
+SUBJECT_URGENT = "URGENT: new lead from your website chat"  # picked from a fixed list, never from visitor text
+
+
+def subject_for(lead: Lead) -> str:
+    return SUBJECT_URGENT if lead.urgency == "urgent" else SUBJECT
 
 
 def format_alert(tenant: Tenant, lead: Lead) -> str:
@@ -28,6 +33,8 @@ def format_alert(tenant: Tenant, lead: Lead) -> str:
         f"Name: {lead.visitor_name}\n"
         f"Contact: {lead.visitor_contact}\n"
         f"About: {lead.inquiry_summary or '(none given)'}\n"
+        f"Wants: {lead.intent}\n"
+        f"Urgency: {lead.urgency}\n"
     )
 
 
@@ -59,7 +66,7 @@ class SesNotifier:
             Destination={"ToAddresses": [tenant.alert_email]},
             Content={
                 "Simple": {
-                    "Subject": {"Data": SUBJECT, "Charset": "UTF-8"},
+                    "Subject": {"Data": subject_for(lead), "Charset": "UTF-8"},
                     "Body": {"Text": {"Data": format_alert(tenant, lead), "Charset": "UTF-8"}},
                 }
             },

@@ -72,4 +72,5 @@ async def widget_config(
         welcome_message=tenant.welcome_message,
         theme_color=tenant.theme_color,
         voice_enabled=tenant.voice_enabled,
+        starter_prompts=tenant.starter_prompts,
     )

@@ -1,9 +1,12 @@
-import type { Tenant } from './api'
+import type { Lead, Tenant } from './api'
 import { downloadText, leadsToCsv } from './csv'
 import { useAdmin } from './context'
 import { formatDateTime } from './format'
 import { useLoad } from './hooks'
 import { Badge, Button, EmptyState, ErrorNote, PageLoading } from './ui'
+
+const INTENT_LABEL: Record<Lead['intent'], string> = { quote: 'Quote', booking: 'Booking', question: 'Question', other: 'Other' }
+const URGENCY_TONE = { urgent: 'bad', normal: 'neutral', low: 'neutral' } as const
 
 export function LeadsTab({ tenant }: { tenant: Tenant }) {
   const { api } = useAdmin()
@@ -23,13 +26,14 @@ export function LeadsTab({ tenant }: { tenant: Tenant }) {
         <Button onClick={() => downloadText(`${tenant.slug}-leads.csv`, leadsToCsv(leads))}>Download CSV</Button>
       </div>
       <div className="overflow-x-auto rounded-xl border border-line-2">
-        <table className="w-full min-w-[640px] text-left text-sm">
+        <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="caption border-b border-line-2">
             <tr>
               <th className="px-4 py-3 font-normal">When</th>
               <th className="px-4 py-3 font-normal">Name</th>
               <th className="px-4 py-3 font-normal">Contact</th>
               <th className="px-4 py-3 font-normal">What they want</th>
+              <th className="px-4 py-3 font-normal">Priority</th>
               <th className="px-4 py-3 font-normal">Alert</th>
             </tr>
           </thead>
@@ -40,6 +44,12 @@ export function LeadsTab({ tenant }: { tenant: Tenant }) {
                 <td className="px-4 py-3 font-medium text-ink">{lead.visitor_name}</td>
                 <td className="px-4 py-3">{lead.visitor_contact}</td>
                 <td className="px-4 py-3">{lead.inquiry_summary ?? ''}</td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    <Badge tone={URGENCY_TONE[lead.urgency] ?? 'neutral'}>{lead.urgency === 'urgent' ? 'Urgent' : lead.urgency === 'low' ? 'Low' : 'Normal'}</Badge>
+                    <Badge tone="accent">{INTENT_LABEL[lead.intent] ?? 'Other'}</Badge>
+                  </div>
+                </td>
                 <td className="px-4 py-3">
                   <Badge tone={lead.notified_via_aws ? 'good' : 'neutral'}>{lead.notified_via_aws ? 'Emailed' : 'Not emailed'}</Badge>
                 </td>

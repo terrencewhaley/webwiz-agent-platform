@@ -15,9 +15,9 @@ export function csvCell(value: string): string {
 }
 
 export function leadsToCsv(leads: Lead[]): string {
-  const rows = [['Date', 'Name', 'Contact', 'What they want']]
+  const rows = [['Date', 'Name', 'Contact', 'What they want', 'Intent', 'Urgency']]
   for (const lead of leads) {
-    rows.push([lead.created_at, lead.visitor_name, lead.visitor_contact, lead.inquiry_summary ?? ''])
+    rows.push([lead.created_at, lead.visitor_name, lead.visitor_contact, lead.inquiry_summary ?? '', lead.intent, lead.urgency])
   }
   return rows.map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }

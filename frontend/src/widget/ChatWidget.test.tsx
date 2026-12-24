@@ -8,7 +8,7 @@ import type { VoiceController } from './voice'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const config = { business_name: 'Acme', welcome_message: 'Welcome!', theme_color: '#7a3e00', voice_enabled: true }
+const config = { business_name: 'Acme', welcome_message: 'Welcome!', theme_color: '#7a3e00', voice_enabled: true, starter_prompts: [] as string[] }
 const greeting: UiMessage = { id: 0, role: 'assistant', content: 'Welcome!' }
 let box: HTMLDivElement
 let root: Root
@@ -19,7 +19,8 @@ function makeChat(over: Partial<ChatWidgetProps['chat']> = {}): ChatWidgetProps[
 const makeVoice = (over: Partial<VoiceController> = {}): VoiceController => ({
   status: 'idle', transcript: '', error: null, start: vi.fn(), stop: vi.fn(async () => 'one rye please'), cancel: vi.fn(), ...over,
 })
-const render = (chat: ChatWidgetProps['chat'], voice?: VoiceController) => act(() => root.render(<ChatWidget config={config} chat={chat} voice={voice} />))
+const render = (chat: ChatWidgetProps['chat'], voice?: VoiceController, over: Partial<typeof config> = {}) =>
+  act(() => root.render(<ChatWidget config={{ ...config, ...over }} chat={chat} voice={voice} />))
 const $ = (selector: string) => box.querySelector<HTMLElement>(selector)
 const button = (name: string) => [...box.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim() === name)
 const click = (el: HTMLElement | null | undefined) => act(async () => { el!.click() })
@@ -56,6 +57,24 @@ describe('ChatWidget', () => {
     await click($('[data-ww=launcher]'))
     await click(button('What are your hours?'))
     expect(chat.send).toHaveBeenCalledWith('What are your hours?')
+  })
+
+  it("shows the client's own starter questions instead of ours, and tapping one sends it", async () => {
+    const chat = makeChat()
+    await render(chat, undefined, { starter_prompts: ['Do you take walk-ins?', 'Where do I park?'] })
+    await click($('[data-ww=launcher]'))
+    expect(button('What are your hours?')).toBeUndefined()
+    expect(button('Do you take walk-ins?')).toBeDefined()
+    expect(button('Where do I park?')).toBeDefined()
+    await click(button('Where do I park?'))
+    expect(chat.send).toHaveBeenCalledWith('Where do I park?')
+  })
+
+  it('starter questions are plain text, never HTML', async () => {
+    await render(makeChat(), undefined, { starter_prompts: ['<img src=x onerror=alert(1)>'] })
+    await click($('[data-ww=launcher]'))
+    expect(box.querySelector('img')).toBeNull()
+    expect(box.textContent).toContain('<img src=x onerror=alert(1)>')
   })
 
   it('offers "Try again" for a passing error, but not once the monthly limit is reached', async () => {

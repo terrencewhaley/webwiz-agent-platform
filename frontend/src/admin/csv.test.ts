@@ -7,6 +7,8 @@ const lead = (overrides: Partial<Lead> = {}): Lead => ({
   visitor_name: 'Sam Rivera',
   visitor_contact: 'sam@example.com',
   inquiry_summary: 'Wants a cleaning',
+  intent: 'quote',
+  urgency: 'normal',
   notified_via_aws: false,
   created_at: '2026-12-24T12:00:00Z',
   ...overrides,
@@ -32,8 +34,13 @@ describe('leadsToCsv', () => {
   it('has a header and one row per lead', () => {
     const lines = leadsToCsv([lead(), lead({ visitor_name: 'Dana' })]).trim().split('\r\n')
     expect(lines).toHaveLength(3)
-    expect(lines[0]).toBe('Date,Name,Contact,What they want')
+    expect(lines[0]).toBe('Date,Name,Contact,What they want,Intent,Urgency')
     expect(lines[2]).toContain('Dana')
+  })
+
+  it('includes the triage fields', () => {
+    const [, row] = leadsToCsv([lead({ intent: 'booking', urgency: 'urgent' })]).trim().split('\r\n')
+    expect(row?.endsWith(',booking,urgent')).toBe(true)
   })
 
   it("doesn't let a malicious visitor turn their name into a formula", () => {

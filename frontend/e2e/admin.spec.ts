@@ -151,6 +151,9 @@ test.describe('one client', () => {
     const rows = page.getByRole('row')
     await expect(rows.nth(1)).toContainText('Sam Rivera')
     await expect(rows.nth(1)).toContainText('Emailed')
+    await expect(rows.nth(1)).toContainText('Urgent') // triage: how soon, and what they want
+    await expect(rows.nth(1)).toContainText('Booking')
+    await expect(rows.nth(2)).toContainText('Normal')
     await expect(rows.nth(2)).toContainText('Not emailed')
 
     const download = page.waitForEvent('download')
@@ -158,7 +161,7 @@ test.describe('one client', () => {
     const file = await download
     expect(file.suggestedFilename()).toBe('acme-dental-leads.csv')
     const csv = (await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8')).replace(/\r/g, '')
-    expect(csv).toContain('Date,Name,Contact,What they want')
+    expect(csv).toContain('Date,Name,Contact,What they want,Intent,Urgency')
     expect(csv).toContain("'=HYPERLINK") // a stranger's "name" can't run as a formula
     expect(csv).not.toMatch(/(^|,)"?=HYPERLINK/m)
   })
@@ -182,6 +185,8 @@ test.describe('one client', () => {
     await page.getByLabel('Brand color', { exact: true }).fill('#0F766E')
     await expect.poll(() => preview.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(before) // follows the brand color
     await page.getByLabel(/Websites allowed/).fill('https://acme-dental.example/\nhttps://www.acme-dental.example\n\nhttps://acme-dental.example')
+    await page.getByLabel(/Starter questions/).fill('  Do you take walk-ins?  \n\nWhere do I park?')
+    await expect(preview).toContainText('Do you take walk-ins?') // the preview shows them
     await page.getByLabel('Let visitors talk instead of type').check()
     await page.getByRole('button', { name: /Pro/ }).click()
     await expect(page.getByRole('img', { name: 'Preview of the chat window' })).toContainText('Welcome to Acme!')
@@ -194,6 +199,7 @@ test.describe('one client', () => {
       welcome_message: 'Welcome to Acme!',
       theme_color: '#0f766e',
       voice_enabled: true,
+      starter_prompts: ['Do you take walk-ins?', 'Where do I park?'], // tidied: trimmed, blank line dropped
       monthly_reply_limit: 3000,
       allowed_origins: ['https://acme-dental.example', 'https://www.acme-dental.example'], // tidied and de-duplicated
       alert_email: 'owner@acme.example', // untouched fields are sent too (the server replaces the whole record)
@@ -201,6 +207,14 @@ test.describe('one client', () => {
     })
     await expect(save).toBeDisabled()
     await page.screenshot({ path: 'e2e/screenshots/admin-settings.png', fullPage: true })
+  })
+
+  test('settings: more than three starter questions is explained and nothing is sent', async ({ page }) => {
+    await page.getByRole('link', { name: 'Settings' }).click()
+    await page.getByLabel(/Starter questions/).fill('a\nb\nc\nd')
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByText('Use at most 3 questions')).toBeVisible()
+    expect(server.calls.filter((c) => c.method === 'POST' && c.path === '/tenants')).toHaveLength(0)
   })
 
   test('settings: bad values are explained and nothing is sent', async ({ page }) => {

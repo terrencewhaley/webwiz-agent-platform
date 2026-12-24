@@ -7,6 +7,7 @@ const PATHS = {
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2',
   tag: 'M3.5 12.5V4.5a1 1 0 0 1 1-1h8L21 12l-9 9zM8 8h.01',
   calendar: 'M4 6.5h16v13H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4',
+  chat: 'M4 5h16v11H10l-5 4v-4H4z',
   open: 'M9 5H5v14h14v-4M13 4.5h6.5V11M19.5 4.5L11 13',
 } as const
 

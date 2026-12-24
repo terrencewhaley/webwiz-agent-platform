@@ -11,6 +11,9 @@ from urllib.parse import urlsplit
 
 from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+MAX_STARTERS = 3  # tap-to-ask questions on the widget's opening screen
+MAX_STARTER_LENGTH = 60
+
 Slug = Annotated[
     str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", min_length=2, max_length=100)
 ]
@@ -52,7 +55,32 @@ class TenantUpsert(BaseModel):
     # Strictly #rrggbb: the widget puts this into CSS, so nothing else may get through.
     theme_color: HexColor = "#2563eb"
     voice_enabled: bool = False  # microphone button; the client opts in
+    # Tap-to-ask questions on the opening screen (max 3). Empty = the widget's built-in three.
+    starter_prompts: list[str] = Field(default_factory=list, max_length=10)  # blanks are dropped; 3 are kept
     is_active: bool = True  # False switches the client's bot off (e.g. unpaid invoice)
+
+    @field_validator("starter_prompts")
+    @classmethod
+    def _tidy_starters(cls, prompts: list[str]) -> list[str]:
+        """Trim, drop blanks and repeats, and keep each one a short single line.
+
+        Each chip is later sent as the visitor's own message when tapped, and drawn as plain
+        text, so there is nothing to execute; the limits just keep the chips tidy.
+        """
+        cleaned: list[str] = []
+        for raw in prompts:
+            text = raw.strip()
+            if not text:
+                continue
+            if len(text) > MAX_STARTER_LENGTH:
+                raise ValueError(f"Each starter question must be {MAX_STARTER_LENGTH} characters or fewer")
+            if any(ord(ch) < 32 or ord(ch) == 127 for ch in text):
+                raise ValueError("Starter questions must be a single line of plain text")
+            if text.lower() not in (c.lower() for c in cleaned):
+                cleaned.append(text)
+        if len(cleaned) > MAX_STARTERS:
+            raise ValueError(f"At most {MAX_STARTERS} starter questions")
+        return cleaned
 
     @field_validator("allowed_origins")
     @classmethod
@@ -93,6 +121,7 @@ class TenantOut(BaseModel):
     welcome_message: str
     theme_color: str
     voice_enabled: bool
+    starter_prompts: list[str]
     created_at: datetime
 
 
@@ -166,6 +195,7 @@ class WidgetConfig(BaseModel):
     welcome_message: str
     theme_color: str
     voice_enabled: bool
+    starter_prompts: list[str]
 
 
 # --- Admin reports ------------------------------------------------------------
@@ -178,6 +208,8 @@ class LeadOut(BaseModel):
     visitor_name: str
     visitor_contact: str
     inquiry_summary: str | None
+    intent: str
+    urgency: str
     notified_via_aws: bool
     created_at: datetime
 

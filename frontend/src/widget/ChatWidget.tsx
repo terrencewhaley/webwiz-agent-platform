@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEven
 import { AnswerCards } from './AnswerCards'
 import type { WidgetConfig } from './api'
 import { readableTextColor, sanitizeColor } from './color'
-import { Icon, type IconName } from './icons'
+import { Icon } from './icons'
 import { growFrom, useSmoothHeight } from './motion'
 import { buildPalette } from './palette'
+import { startersFor } from './starters'
 import type { ChatController, UiMessage } from './useChat'
 import type { VoiceController } from './voice'
 
@@ -27,12 +28,6 @@ export interface ChatWidgetProps {
 }
 
 // The same for every client, so only questions any business can be asked.
-const STARTERS: { text: string; icon: IconName; look: string }[] = [
-  { text: 'What are your hours?', icon: 'clock', look: 'bg-bright text-surface' },
-  { text: 'What do you charge?', icon: 'tag', look: 'bg-card text-surface' },
-  { text: 'Can I book a time?', icon: 'calendar', look: 'bg-accent text-on-accent' },
-]
-const BAR_PROMPTS = [...STARTERS.map((s) => s.text), 'Ask us anything']
 const ICON_BUTTON = 'ww-press flex h-11 w-11 shrink-0 items-center justify-center rounded-full'
 
 const greetingSize = (text: string) =>
@@ -42,6 +37,7 @@ export function ChatWidget({ config, chat, voice }: ChatWidgetProps) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [leadAfter, setLeadAfter] = useState<number | null>(null)
+  const starters = useMemo(() => startersFor(config.starter_prompts), [config.starter_prompts])
   const box = useRef<HTMLDivElement>(null)
   const cover = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -227,7 +223,7 @@ export function ChatWidget({ config, chat, voice }: ChatWidgetProps) {
 
                 {!talking && !stopped && (
                   <div className="ww-stagger mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    {STARTERS.map(({ text, icon, look }) => (
+                    {starters.map(({ text, icon, look }) => (
                       <button
                         key={text}
                         type="button"
@@ -288,7 +284,7 @@ export function ChatWidget({ config, chat, voice }: ChatWidgetProps) {
               <i className="ww-beat h-6" />
               <i className="ww-beat h-4" />
             </span>
-            <BarPrompt />
+            <BarPrompt prompts={[...starters.map((s) => s.text), 'Ask us anything']} />
           </button>
           {voice && !stopped && (
             <button type="button" aria-label={`Talk to ${config.business_name}`} disabled={sending} onClick={(e) => listen(e.currentTarget)} className={`${ICON_BUTTON} bg-bright text-surface disabled:opacity-50`}>
@@ -302,18 +298,18 @@ export function ChatWidget({ config, chat, voice }: ChatWidgetProps) {
 }
 
 /** Shows each suggested question once, then rests. Text that never stops changing is a distraction. */
-function BarPrompt() {
+function BarPrompt({ prompts }: { prompts: string[] }) {
   const [index, setIndex] = useState(() =>
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? BAR_PROMPTS.length - 1 : 0,
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? prompts.length - 1 : 0,
   )
   useEffect(() => {
-    if (index >= BAR_PROMPTS.length - 1) return
+    if (index >= prompts.length - 1) return
     const timer = setTimeout(() => setIndex(index + 1), 3000)
     return () => clearTimeout(timer)
-  }, [index])
+  }, [index, prompts.length])
   return (
     <span key={index} className="ww-word truncate">
-      {BAR_PROMPTS[index]}
+      {prompts[index]}
     </span>
   )
 }

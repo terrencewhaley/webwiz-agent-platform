@@ -26,8 +26,31 @@ async def test_config_returns_only_what_the_widget_needs(client) -> None:
         "welcome_message": "Welcome to Acme!",
         "theme_color": "#ff6600",
         "voice_enabled": False,
+        "starter_prompts": [],
     }
     assert "max-age" in resp.headers["cache-control"]
+
+
+async def test_starter_questions_are_tidied_limited_and_served_to_the_widget(client) -> None:
+    await create_tenant(client, starter_prompts=["  Do you take walk-ins?  ", "", "do you take WALK-INS?", "Where do I park?"])
+    body = (await client.get("/v1/widget/config/acme-dental", headers={"Origin": ORIGIN})).json()
+    assert body["starter_prompts"] == ["Do you take walk-ins?", "Where do I park?"]  # trimmed, no blanks or repeats
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [["a", "b", "c", "d"], ["x" * 61], ["two\nlines"], ["tab\there"], ["<script>" + "x" * 60]],
+)
+async def test_bad_starter_questions_are_refused(client, bad) -> None:
+    body = {"slug": "acme-dental", "business_name": "Acme", "alert_email": "a@b.co", "starter_prompts": bad}
+    assert (await client.post("/v1/admin/tenants", json=body, headers=ADMIN_HEADERS)).status_code == 422
+
+
+async def test_starter_questions_are_replaced_as_a_whole_and_can_be_cleared(client) -> None:
+    await create_tenant(client, starter_prompts=["One?"])
+    await create_tenant(client)  # an update that leaves them out clears them (the dashboard sends the whole record)
+    body = (await client.get("/v1/widget/config/acme-dental", headers={"Origin": ORIGIN})).json()
+    assert body["starter_prompts"] == []
 
 
 async def test_new_clients_get_a_friendly_default_look(client) -> None:

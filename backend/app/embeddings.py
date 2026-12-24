@@ -17,13 +17,15 @@ from typing import Protocol
 from openai import AsyncOpenAI
 
 from app.config import get_settings
+from app.retry import with_retries
 
 # OpenAI accepts up to 2,048 inputs per embeddings request; stay well under it
 # to keep each request's payload modest.
 OPENAI_BATCH_SIZE = 256
 
 # The SDK default is 10 minutes. An embedding call normally takes well under a second and
-# runs on every visitor message, so a stalled call should fail fast (and retry once).
+# runs on every visitor message, so a stalled call should fail fast. Transient failures are
+# retried by app/retry.py, so the SDK's own retry is off.
 OPENAI_TIMEOUT_S = 20.0
 
 
@@ -42,17 +44,17 @@ class OpenAIEmbedder:
                 "EMBEDDING_BACKEND=openai requires OPENAI_API_KEY "
                 "(or set EMBEDDING_BACKEND=fake for offline local dev)"
             )
-        self.client = AsyncOpenAI(api_key=api_key, timeout=OPENAI_TIMEOUT_S, max_retries=1)
+        self.client = AsyncOpenAI(api_key=api_key, timeout=OPENAI_TIMEOUT_S, max_retries=0)
         self.model = model
         self.dim = dim
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []
         for i in range(0, len(texts), OPENAI_BATCH_SIZE):
-            resp = await self.client.embeddings.create(
-                model=self.model,
-                input=texts[i : i + OPENAI_BATCH_SIZE],
-                dimensions=self.dim,
+            batch = texts[i : i + OPENAI_BATCH_SIZE]
+            resp = await with_retries(
+                lambda: self.client.embeddings.create(model=self.model, input=batch, dimensions=self.dim),
+                what="Embedding call",
             )
             # Responses carry an index per input; sort to be safe about order.
             vectors.extend(d.embedding for d in sorted(resp.data, key=lambda d: d.index))
