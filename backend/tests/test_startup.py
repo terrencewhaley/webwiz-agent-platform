@@ -30,3 +30,31 @@ def test_weak_admin_key_is_refused_in_production() -> None:
 
 def test_safe_production_settings_pass() -> None:
     check_startup_settings(settings())
+
+
+def test_a_weak_previous_key_is_refused_in_production_but_empty_is_fine() -> None:
+    check_startup_settings(settings(admin_api_key_previous=""))
+    check_startup_settings(settings(admin_api_key_previous="y" * 40))
+    with pytest.raises(RuntimeError, match="ADMIN_API_KEY_PREVIOUS"):
+        check_startup_settings(settings(admin_api_key_previous="change-me"))
+
+
+def test_api_docs_are_on_locally_and_off_in_production() -> None:
+    from app.main import docs_settings
+
+    assert docs_settings(settings(app_env="local"))["docs_url"] == "/docs"
+    assert docs_settings(settings(app_env="test"))["openapi_url"] == "/openapi.json"
+    assert docs_settings(settings(app_env="production")) == {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    assert docs_settings(settings(app_env="staging"))["docs_url"] is None  # anything that isn't local or test
+
+
+def test_a_database_url_without_ssl_warns_in_production(caplog) -> None:
+    import logging
+
+    with caplog.at_level(logging.WARNING):
+        check_startup_settings(settings(database_url="postgresql+asyncpg://u:p@db.example.rds.amazonaws.com:5432/app"))
+    assert "ssl=require" in caplog.text
+    caplog.clear()
+    with caplog.at_level(logging.WARNING):
+        check_startup_settings(settings(database_url="postgresql+asyncpg://u:p@db.example.rds.amazonaws.com:5432/app?ssl=require"))
+    assert "ssl=require" not in caplog.text

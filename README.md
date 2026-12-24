@@ -2,7 +2,7 @@
 
 A multi-tenant AI receptionist for small businesses. A client's website visitors chat with a bot that answers from **that client's own documents**, captures leads, and emails the business owner. One backend serves many clients, with each client's data kept strictly separate.
 
-Built by [The Web Wiz](https://thewebwiz.us) to run on AWS for under $30/month across 10+ clients.
+Built by [The Web Wiz](https://thewebwiz.us) to run on AWS for about $55/month (verified list prices, including the load balancer) across 10+ clients, so a single paying client covers the infrastructure.
 
 > **Status:** in active development, built one milestone at a time. See [Roadmap](#roadmap).
 
@@ -50,7 +50,7 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
 | 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Done |
 | 4 | Embeddable widget and admin dashboard, core polish | **Built.** Shadow DOM widget (bar UI, tap-to-answer cards, optional microphone, per-client starter questions), admin dashboard, hostile-CSS browser tests, backoff retries on LLM calls, `intent`/`urgency` triage on leads. Still to do by hand: try the microphone on real devices (checklist in [docs/widget-ui-guide.md](docs/widget-ui-guide.md)) |
-| 5 | AWS production deployment: Docker image, Terraform, ECS Fargate, RDS Postgres + pgvector, S3, SES, GitHub Actions CI/CD (under $30/month), then **Gate A** security pass | Planned |
+| 5 | AWS production deployment: Docker image, Terraform, ECS Fargate, RDS Postgres + pgvector, S3, SES, GitHub Actions CI/CD behind an Application Load Balancer (about $55/month), then **Gate A** security pass | Planned |
 | 6 | Stripe billing and tenant self-service: subscriptions and checkout on thewebwiz.us; owner portal (leads, usage, own rules/documents); outbound webhooks for Zapier/Make/CRMs; instant SMS owner alerts | Planned |
 | 7 | Channel-agnostic calendar booking and maintenance: Google Calendar OAuth with `check_availability` / `book_appointment` (explicit confirmation before any write), usable from the web widget and a future 2-way SMS channel; weekly URL re-sync that only re-embeds changed pages | Planned |
 | 8 | Security review and automated regression evals: DevSecOps review ([docs/security-backlog.md](docs/security-backlog.md)) and a "Golden Question" eval CLI (`uv run python -m app.eval`). **Gate B: complete before onboarding clients beyond the pilot.** | Planned |

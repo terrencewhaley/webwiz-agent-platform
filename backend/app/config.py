@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     app_env: str = "local"
     log_level: str = "INFO"
     admin_api_key: str = "change-me"
+    # Key rotation without a lockout: during a change, put the OLD key here and the NEW one in
+    # ADMIN_API_KEY. Both work until you clear this and redeploy (see docs/milestone-5-plan.md).
+    admin_api_key_previous: str = ""
 
     database_url: str = "postgresql+asyncpg://webwiz:webwiz_local_pw@localhost:5432/webwiz"
 

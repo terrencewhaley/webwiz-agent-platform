@@ -27,7 +27,14 @@ def is_valid_admin_key(candidate: str | None) -> bool:
     """
     if not candidate:
         return False
-    return secrets.compare_digest(candidate.encode(), get_settings().admin_api_key.encode())
+    settings = get_settings()
+    # Both keys are always compared (no early exit), so timing never reveals which one matched.
+    matches = [
+        secrets.compare_digest(candidate.encode(), key.encode())
+        for key in (settings.admin_api_key, settings.admin_api_key_previous)
+        if key  # an unset previous key must never match anything
+    ]
+    return any(matches)
 
 
 async def require_admin_key(request: Request, x_admin_key: str | None = Security(_admin_key_header)) -> None:

@@ -6,6 +6,7 @@ Run locally from `backend/`:  uv run uvicorn app.main:app --reload
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import FastAPI
 
@@ -35,8 +36,22 @@ def check_startup_settings(s: Settings) -> None:
         raise RuntimeError("DEBUG=true is only allowed when APP_ENV is local or test")
     if not is_local and s.admin_api_key in INSECURE_ADMIN_KEYS:
         raise RuntimeError("ADMIN_API_KEY must be set to a strong secret outside local dev")
+    if not is_local and s.admin_api_key_previous in INSECURE_ADMIN_KEYS - {""}:
+        raise RuntimeError("ADMIN_API_KEY_PREVIOUS must be a strong secret (or empty) outside local dev")
     if not is_local:
         get_embedder()  # raises EmbeddingConfigError now, not on the first upload
+        db = urlsplit(s.database_url)
+        if db.hostname not in ("localhost", "127.0.0.1") and not {"ssl"} & parse_qs(db.query).keys():
+            # RDS is set to refuse unencrypted connections; say so loudly instead of failing mysteriously.
+            logging.getLogger(__name__).warning("DATABASE_URL has no ssl option; add ?ssl=require for RDS")
+
+
+def docs_settings(s: Settings) -> dict[str, str | None]:
+    """The interactive API docs are a developer convenience: off everywhere except local and test,
+    so a stranger can't browse every endpoint (and every admin route's shape) on the live site."""
+    if s.app_env in LOCAL_ENVS:
+        return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
 
 
 @asynccontextmanager
@@ -46,7 +61,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await engine.dispose()  # close pooled connections cleanly on shutdown
 
 
-app = FastAPI(title="Web Wiz Agent API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Web Wiz Agent API", version="0.1.0", lifespan=lifespan, **docs_settings(settings))
 app.include_router(health_router)
 app.include_router(admin_router)
 app.include_router(admin_app_router)  # the dashboard's static files (the page is public; its data is not)
