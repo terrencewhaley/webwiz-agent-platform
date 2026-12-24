@@ -40,7 +40,7 @@ This is **retrieval-augmented generation (RAG)**: the model never searches anyth
 
 ## Tech stack
 
-Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvector · Anthropic API (replies) · OpenAI API (embeddings) · boto3 (S3, SES) · Docker · pytest. Planned: React + Tailwind widget in a Shadow DOM, Terraform, ECS Fargate, GitHub Actions.
+Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvector · Anthropic API (replies) · OpenAI API (embeddings) · boto3 (S3, SES) · Docker · pytest. React + TypeScript + Tailwind widget in a Shadow DOM (Vite). Planned: Terraform, ECS Fargate, GitHub Actions.
 
 ## Roadmap
 
@@ -49,10 +49,13 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 | 1 | Local infra, database schema, migrations, health check | Done |
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
 | 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Done |
-| 4 | Embeddable chat widget and admin dashboard | Done: server side, widget (bar UI, tap-to-answer cards, optional microphone) and admin dashboard. Still to do by hand: try the microphone in real browsers (checklist in [docs/widget-ui-guide.md](docs/widget-ui-guide.md)) |
-| 5 | Production Docker image, Terraform, ECS Fargate deployment | Planned |
-| 6 | Stripe subscriptions and online purchase on thewebwiz.us | Planned |
-| 7 | DevSecOps security review of the whole platform. **Must be complete before go-live.** | Planned (running list: [docs/security-backlog.md](docs/security-backlog.md)) |
+| 4 | Embeddable widget and admin dashboard, core polish | **In progress.** Built: Shadow DOM widget (bar UI, tap-to-answer cards, optional microphone), admin dashboard, hostile-CSS browser tests. Left: configurable starter prompt chips, exponential-backoff retries on LLM calls, `intent`/`urgency` triage fields on leads |
+| 5 | AWS production deployment: Docker image, Terraform, ECS Fargate, RDS Postgres + pgvector, S3, SES, GitHub Actions CI/CD (under $30/month) | Planned |
+| 6 | Stripe billing and tenant self-service: subscriptions and checkout on thewebwiz.us; owner portal (leads, usage, own rules/documents); outbound webhooks for Zapier/Make/CRMs; instant SMS owner alerts | Planned |
+| 7 | Channel-agnostic calendar booking and maintenance: Google Calendar OAuth with `check_availability` / `book_appointment` (explicit confirmation before any write), usable from the web widget and a future 2-way SMS channel; weekly URL re-sync that only re-embeds changed pages | Planned |
+| 8 | Security review and automated regression evals: DevSecOps review ([docs/security-backlog.md](docs/security-backlog.md)) and a "Golden Question" eval CLI (`uv run python -m app.eval`). **Must be complete before go-live.** | Planned |
+
+Milestones 5 to 7 run against test data only; real client data waits for the Milestone 8 gate. Full detail per milestone is in [PRD.md](PRD.md).
 
 ## Run it locally
 

@@ -1,12 +1,12 @@
 # Security backlog
 
-A running list, kept as the platform is built, so that the Milestone 7 review (a senior
+A running list, kept as the platform is built, so that the Milestone 8 review (a senior
 DevSecOps pass over everything) starts from known items instead of from zero.
 Status: **Done** (built and tested), **Open** (not yet), with the milestone where it lands.
 
 **Posture:** proportionate. The first clients are small, local businesses, so the target is the standard, low-cost baseline a good DevSecOps engineer would insist on (the "low-hanging fruit"), not every possible control. Expensive extras are weighed against the infrastructure budget before being added.
 
-**Go-live gate:** Milestone 7 must be complete before the agent goes live (before any real client data is handled).
+**Go-live gate:** Milestone 8 must be complete before the agent goes live (before any real client data is handled).
 
 ## Done
 
@@ -34,12 +34,12 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Area | Item | Lands in |
 |---|---|---|
 | Rate limit in production | Set `TRUSTED_PROXY_COUNT=1` behind the load balancer (0 would lump all visitors together; too high lets visitors spoof their IP). Counters live per server, so the effective limit grows with the number of tasks | M5 |
-| Secrets hygiene | An old Anthropic key from a different organization was replaced. It was created with a 30-day expiry and should lapse on its own, which is accepted. Confirm it has expired before go-live | M7 check |
+| Secrets hygiene | An old Anthropic key from a different organization was replaced. It was created with a 30-day expiry and should lapse on its own, which is accepted. Confirm it has expired before go-live | M8 check |
 | Admin key in production | Locally `.env` is fine (git-ignored, only on your Mac). In production the key lives in AWS Secrets Manager, not a file: change it by updating the secret and redeploying (about two minutes). Add an optional `ADMIN_API_KEY_PREVIOUS` so a rotation has an overlap with no lockout. Generate keys with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and keep them in a password manager | M5 |
-| Admin auth | One static key. Consider short-lived sessions, rotation, an IP allow-list or a second factor. The dashboard is reachable by anyone who knows the URL (it needs the key to do anything) | M7 |
-| Price check is by number | A card price passes if its numbers appear anywhere in that client's documents shown this turn, so a "12" meaning something else (12 oz) could let a wrong "$12" through. Cheaper than reading prices with a second model call; tighten it (require a currency sign next to the number) if a real client hits it | M7 |
+| Admin auth | One static key. Consider short-lived sessions, rotation, an IP allow-list or a second factor. The dashboard is reachable by anyone who knows the URL (it needs the key to do anything) | M8 |
+| Price check is by number | A card price passes if its numbers appear anywhere in that client's documents shown this turn, so a "12" meaning something else (12 oz) could let a wrong "$12" through. Cheaper than reading prices with a second model call; tighten it (require a currency sign next to the number) if a real client hits it | M8 |
 | Microphone on real devices | The speech code is tested with a fake browser engine only. Run the manual checklist in `docs/widget-ui-guide.md` in Chrome, desktop Safari and iPhone Safari before offering voice to a client | before go-live |
-| Creating clients | The create-or-update API replaces an existing client with the same slug; only the dashboard's form checks for duplicates. Consider a create-only endpoint | M7 |
+| Creating clients | The create-or-update API replaces an existing client with the same slug; only the dashboard's form checks for duplicates. Consider a create-only endpoint | M8 |
 | Client sites with a strict CSP | A client whose site sets a Content-Security-Policy must allow our domain for scripts and API calls. Document this in the install guide | M4d / M6 |
 | Widget script delivery | `widget.js` has a 5-minute cache and a fixed name. Use fingerprinted file names with long caching, and consider a size budget (React is most of the 73 KB gzipped; Preact would be about a sixth) | M5 |
 | Web security headers | CSP, `nosniff`, `Referrer-Policy` for the admin app and `widget.js`; HTTPS only | M4 / M5 |
@@ -47,17 +47,17 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 | Network | RDS not publicly reachable (security group allows only the app); S3 Block Public Access; tight task security group | M5 |
 | IAM | Least-privilege task role; no static AWS keys anywhere; GitHub deploys via OIDC | M5 |
 | Containers | Non-root user, slim base image, minimal packages, image scanning | M5 |
-| Supply chain | `pip-audit` and `npm audit` in CI (`npm audit` is clean today; the frontend has an `npm run audit` script), lockfiles, Dependabot, review install scripts (npm 11 blocks them by default; keep it that way) | M5 / M7 |
+| Supply chain | `pip-audit` and `npm audit` in CI (`npm audit` is clean today; the frontend has an `npm run audit` script), lockfiles, Dependabot, review install scripts (npm 11 blocks them by default; keep it that way) | M5 / M8 |
 | Email | SES sender verification; SPF, DKIM and DMARC for thewebwiz.us; leave the SES sandbox | M5 |
-| Privacy | Leads and chat text are personal data and pass through OpenAI and Anthropic. Needs a privacy policy, vendor terms review, retention and deletion on request | M7 |
-| Prompt injection | Documents and visitor messages are untrusted. Tool scoping limits the damage; add adversarial test cases | M7 |
-| Logging | Confirm logs never contain message content, keys or lead details; add log retention | M7 |
+| Privacy | Leads and chat text are personal data and pass through OpenAI and Anthropic. Needs a privacy policy, vendor terms review, retention and deletion on request | M8 |
+| Prompt injection | Documents and visitor messages are untrusted. Tool scoping limits the damage; add adversarial test cases | M8 |
+| Logging | Confirm logs never contain message content, keys or lead details; add log retention | M8 |
 | Backups | RDS automated backups, S3 versioning, a tested restore | M5 |
 | Spend protection | Spend limits in the Claude and OpenAI consoles; alert on unusual usage | M5 |
-| Floods (DDoS) | NOT protected today. AWS Shield Standard (free, automatic) covers network-level attacks only. HTTP floods need an AWS WAF rate-based rule (about $6+/month; AWS changes WAF pricing on 2027-02-01, so re-check) or a free CDN in front (e.g. Cloudflare). A 0.25 vCPU task can be overwhelmed by a modest HTTP flood. Decide before go-live | M5 / M7 |
-| Scripted abuse | The `Origin` header stops OTHER WEBSITES embedding a client's widget, but any script can forge it, and an IP limit is sidestepped by using many IPs. Consider a free bot challenge (e.g. Cloudflare Turnstile) in the widget, verified on the server | M7 |
-| Exhausting a client's allowance | Many IPs can use up a client's monthly replies. Cost is capped by the limits, but that client's bot stops. Add owner alerts at 80% and 100% of the limit, and a per-client burst limit | M7 |
+| Floods (DDoS) | NOT protected today. AWS Shield Standard (free, automatic) covers network-level attacks only. HTTP floods need an AWS WAF rate-based rule (about $6+/month; AWS changes WAF pricing on 2027-02-01, so re-check) or a free CDN in front (e.g. Cloudflare). A 0.25 vCPU task can be overwhelmed by a modest HTTP flood. Decide before go-live | M5 / M8 |
+| Scripted abuse | The `Origin` header stops OTHER WEBSITES embedding a client's widget, but any script can forge it, and an IP limit is sidestepped by using many IPs. Consider a free bot challenge (e.g. Cloudflare Turnstile) in the widget, verified on the server | M8 |
+| Exhausting a client's allowance | Many IPs can use up a client's monthly replies. Cost is capped by the limits, but that client's bot stops. Add owner alerts at 80% and 100% of the limit, and a per-client burst limit | M8 |
 | Shared rate-limit store | In-memory counters are enough for 1 to 2 servers. If we scale out, prefer a Postgres table (no extra cost) over ElastiCache (roughly $9 to $12/month, a large share of the infrastructure budget) | when scaling |
 | Billing drift | Until Milestone 6 the dashboard's plan buttons and on/off switch are manual and not connected to any billing, so they can disagree with what a client actually pays. In Milestone 6 make Stripe the source of truth (webhook-driven) and show those controls read-only for Stripe-managed clients | M6 |
 | Stripe | Verify webhook signatures, idempotent handlers, never trust prices from the browser, use Stripe Checkout to keep card data out of scope | M6 |
-| SSRF residual | DNS rebinding on URL ingestion (admin-only today); pin the connection to the validated IP | M7 |
+| SSRF residual | DNS rebinding on URL ingestion (admin-only today); pin the connection to the validated IP | M8 |
