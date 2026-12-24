@@ -145,7 +145,7 @@ async def test_the_system_prompt_explains_the_tools_when_they_are_on(client, mon
     fake = script(monkeypatch, answer("Hello!"))
     await chat(client)
     assert "search_tenant_docs" in fake.messages.calls[0]["system"]
-    assert {t["name"] for t in fake.messages.calls[0]["tools"]} == {"search_tenant_docs", "capture_lead", "get_booking_link"}
+    assert {t["name"] for t in fake.messages.calls[0]["tools"]} == {"search_tenant_docs", "capture_lead", "get_booking_link", "offer_choices", "offer_times", "ask_contact_details"}
 
 
 # --- Tenant isolation -------------------------------------------------------------

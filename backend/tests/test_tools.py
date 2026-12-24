@@ -83,7 +83,7 @@ async def test_booking_link(client) -> None:
     without = await create_tenant(client, "no-link")
     async with SessionLocal() as s:
         ok = await run_tool(s, await s.get(Tenant, uuid.UUID(with_link["id"])), "get_booking_link", {})
-        assert ok == {"booking_url": "https://cal.example/acme"}
+        assert ok["booking_url"] == "https://cal.example/acme"
         with pytest.raises(ToolError, match="no booking link"):
             await run_tool(s, await s.get(Tenant, uuid.UUID(without["id"])), "get_booking_link", {})
 
@@ -97,7 +97,7 @@ async def test_unknown_tool_is_an_error(client) -> None:
 
 def test_tool_definitions_are_valid_for_claude() -> None:
     names = {t["name"] for t in TOOL_DEFINITIONS}
-    assert names == {"search_tenant_docs", "capture_lead", "get_booking_link"}
+    assert names == {"search_tenant_docs", "capture_lead", "get_booking_link", "offer_choices", "offer_times", "ask_contact_details"}
     for tool in TOOL_DEFINITIONS:
         assert tool["description"] and tool["input_schema"]["type"] == "object"
 
@@ -173,7 +173,7 @@ async def test_an_unexpected_failure_becomes_a_safe_tool_error(client, monkeypat
 
 def test_definitions_come_from_the_validation_models_and_forbid_extras() -> None:
     by_name = {t["name"]: t for t in TOOL_DEFINITIONS}
-    assert set(by_name) == {"search_tenant_docs", "capture_lead", "get_booking_link"}
+    assert set(by_name) == {"search_tenant_docs", "capture_lead", "get_booking_link", "offer_choices", "offer_times", "ask_contact_details"}
     for tool in TOOL_DEFINITIONS:
         schema = tool["input_schema"]
         assert schema["type"] == "object" and schema["additionalProperties"] is False
@@ -184,5 +184,5 @@ def test_definitions_come_from_the_validation_models_and_forbid_extras() -> None
         "visitor_contact",
         "inquiry_summary",
     }
-    for name in ("search_tenant_docs", "capture_lead", "get_booking_link"):
+    for name in by_name:
         assert "tenant" not in json.dumps(by_name[name]["input_schema"]["properties"])  # never a parameter

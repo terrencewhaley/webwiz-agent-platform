@@ -43,6 +43,8 @@ from app.config import get_settings
 from app.db import get_session
 from app.embeddings import EmbeddingConfigError, get_embedder
 from app.llm import (
+    FALLBACK_REPLY,
+    REFUSAL_REPLY,
     LLMStep,
     TurnResult,
     build_system_prompt,
@@ -56,7 +58,7 @@ from app.pricing import cost_usd, prices_for
 from app.ratelimit import limit_chat
 from app.retrieval import TOP_K, ChunkHit, search_chunk_hits
 from app.security import is_valid_admin_key
-from app.tools import TOOL_DEFINITIONS, ToolError, run_tool
+from app.tools import TOOL_DEFINITIONS, ToolError, TurnContext, run_tool
 from app.usage import record_reply, replies_this_month
 
 log = logging.getLogger(__name__)
@@ -77,12 +79,18 @@ def _detail(reveal: bool, public: str, internal: str) -> str:
 
 
 async def _run_llm(
-    session: AsyncSession, tenant: Tenant, system_prompt: str, history: list[dict]
+    session: AsyncSession,
+    tenant: Tenant,
+    system_prompt: str,
+    history: list[dict],
+    known_text: list[str] | None = None,
 ) -> TurnResult:
+    """`known_text`: this tenant's document slices already shown to Claude (for price checks)."""
     settings = get_settings()
     client = get_anthropic_client()
     if settings.enable_tools:
         leads_saved = 0
+        ctx = TurnContext(known_text=list(known_text or []))  # fresh per visitor message
 
         async def runner(name: str, arguments: object) -> dict:
             # The tenant is bound here, on the server. Claude can't choose it.
@@ -90,12 +98,12 @@ async def _run_llm(
             if name == "capture_lead" and leads_saved >= 1:
                 # Stops a confused or manipulated model from spamming the owner's inbox.
                 raise ToolError("A lead was already saved for this message. Don't save another.")
-            result = await run_tool(session, tenant, name, arguments)
+            result = await run_tool(session, tenant, name, arguments, ctx)
             if name == "capture_lead":
                 leads_saved += 1
             return result
 
-        return await generate_reply_with_tools(
+        turn = await generate_reply_with_tools(
             client,
             model=settings.chat_model,
             system_prompt=system_prompt,
@@ -104,6 +112,10 @@ async def _run_llm(
             run_tool=runner,
             max_turns=settings.max_agent_turns,
         )
+        # Cards only go with a real answer, not with a refusal or the "couldn't finish" fallback.
+        if turn.text not in (FALLBACK_REPLY, REFUSAL_REPLY):
+            turn.cards = ctx.cards
+        return turn
 
     started = time.perf_counter()
     reply = await generate_reply(
@@ -268,7 +280,7 @@ async def chat(
     )
     t = time.perf_counter()
     try:
-        turn = await _run_llm(session, tenant, system_prompt, history)
+        turn = await _run_llm(session, tenant, system_prompt, history, [h.content for h in hits])
     except anthropic.APIError as exc:
         log.exception("Claude request failed")
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, _detail(want_trace, UNAVAILABLE_MESSAGE, f"Claude call failed: {exc}")) from exc
@@ -297,6 +309,8 @@ async def chat(
     )
 
     response: dict = {"reply": turn.text, "lead_captured": lead_captured}
+    if turn.cards:  # the key is omitted entirely when there are none
+        response["cards"] = turn.cards
     if want_trace:
         response["trace"] = _build_trace(
             tenant=tenant,

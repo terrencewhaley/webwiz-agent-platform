@@ -4,7 +4,7 @@ The `trace` models deliberately have no defaults: every field is always filled i
 so the shape is predictable for the /dev console.
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -33,6 +33,71 @@ class ChatRequest(BaseModel):
         max_length=30,
         description="The whole conversation so far, oldest first. Must end with a visitor message.",
     )
+
+
+# --- Answer cards (tap-to-answer controls the widget draws under a reply) ---------
+#
+# These mirror `AnswerCard` in frontend/src/widget/cards.ts field for field. The limits are
+# enforced twice on purpose: here (what we send) and in the widget (what it will draw).
+
+MAX_CARDS_PER_REPLY = 2
+MAX_OPTIONS = 8
+MAX_TIMES = 12
+MAX_LABEL = 80
+MAX_DETAIL = 160
+MAX_PRICE = 20
+MAX_QUANTITY = 20
+MAX_DAY = 40
+MAX_TIME = 20
+MAX_URL = 2000
+
+
+class ChoiceOptionOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=MAX_LABEL)
+    detail: str | None = Field(default=None, max_length=MAX_DETAIL)
+    price: str | None = Field(default=None, max_length=MAX_PRICE)
+    quantity: int | None = Field(default=None, ge=0, le=MAX_QUANTITY)  # starting count in quantity mode
+
+
+class ChoicesCard(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["choices"] = "choices"
+    options: list[ChoiceOptionOut] = Field(min_length=1, max_length=MAX_OPTIONS)
+    quantity: bool = False  # True: the visitor sets how many of each, then presses Continue
+
+
+class TimeSlotOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    day: str = Field(min_length=1, max_length=MAX_DAY)
+    time: str = Field(min_length=1, max_length=MAX_TIME)
+
+
+class TimesCard(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["times"] = "times"
+    times: list[TimeSlotOut] = Field(min_length=1, max_length=MAX_TIMES)
+
+
+class ContactCard(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["contact"] = "contact"
+
+
+class LinkCard(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["link"] = "link"
+    label: str = Field(min_length=1, max_length=MAX_LABEL)
+    url: str = Field(min_length=9, max_length=MAX_URL, pattern=r"^https://")
+
+
+AnswerCard = Annotated[ChoicesCard | TimesCard | ContactCard | LinkCard, Field(discriminator="type")]
 
 
 # --- Debug trace (only returned when DEBUG=true AND a valid X-Admin-Key is sent) ---
@@ -130,6 +195,8 @@ class ChatTrace(BaseModel):
 class ChatResponse(BaseModel):
     reply: str
     lead_captured: bool
+    # Tap-to-answer cards for the widget. The key is left out entirely when there are none.
+    cards: list[AnswerCard] | None = None
     # Only present in debug mode. When absent the key is omitted entirely, so the
     # production response is exactly {"reply": ..., "lead_captured": ...}.
     trace: ChatTrace | None = None
