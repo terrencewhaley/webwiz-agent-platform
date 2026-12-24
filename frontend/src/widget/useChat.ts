@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, FRIENDLY_MESSAGES, type Api, type ApiErrorKind, type ChatMessage } from './api'
+import type { AnswerCard } from './cards'
 
 /** The server accepts at most 30 messages of up to 4,000 characters each. */
 export const MAX_HISTORY = 30
@@ -9,6 +10,8 @@ export interface UiMessage {
   id: number
   role: 'user' | 'assistant'
   content: string
+  /** Only on assistant replies. Never sent back to the server. */
+  cards?: AnswerCard[]
 }
 
 export interface ChatError {
@@ -34,7 +37,7 @@ export interface ChatController {
   reset(): void
 }
 
-/** What we send to the server: the recent history, without our own ids. */
+/** What we send to the server: the recent history, without our own ids or cards. */
 export function toApiMessages(messages: UiMessage[]): ChatMessage[] {
   return messages.slice(-MAX_HISTORY).map(({ role, content }) => ({ role, content }))
 }
@@ -67,7 +70,9 @@ export function useChat(api: Api, tenant: string, greeting: string): ChatControl
       controller.current = new AbortController()
       try {
         const result = await api.sendChat(tenant, toApiMessages(history), controller.current.signal)
-        setMessages((current) => [...current, { id: nextId.current++, role: 'assistant', content: result.reply }])
+        const answer: UiMessage = { id: nextId.current++, role: 'assistant', content: result.reply }
+        if (result.cards) answer.cards = result.cards
+        setMessages((current) => [...current, answer])
         if (result.lead_captured) setLeadCaptured(true)
         setStatus('idle')
       } catch (caught) {

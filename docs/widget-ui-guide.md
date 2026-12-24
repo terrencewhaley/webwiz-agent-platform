@@ -14,8 +14,10 @@ The chat bar is in place: a slim bar at the bottom of the page that opens into a
 | `motion.ts` | Scripted movement; skipped for visitors who prefer reduced motion |
 | `useChat.ts`, `api.ts`, `mount.tsx`, `color.ts`, `main.ts` | As before: chat logic, server calls, Shadow DOM, color checks, entry point |
 
-**Not connected yet:** the server doesn't return cards, and nothing passes `voice` to `ChatWidget`.
-Until then the widget works as a text chat.
+**Cards are connected.** `/v1/chat` returns them when `ENABLE_TOOLS=true`. `parseCards` in `cards.ts`
+checks each one again in the browser: a bad or unknown card is dropped and the reply text still shows.
+
+**Not connected yet:** nothing passes `voice` to `ChatWidget`, so there is no microphone button.
 
 Using a card always sends an ordinary chat message (`"2 Sourdough, 1 Rye"`), so cards add no new way
 to write data. It also means each tap counts as one AI reply against the client's monthly limit.

@@ -2,13 +2,14 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ChatWidget, type ChatWidgetProps } from './ChatWidget'
-import type { AnswerCard, MessageWithCards } from './cards'
+import type { AnswerCard } from './cards'
+import type { UiMessage } from './useChat'
 import type { VoiceController } from './voice'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const config = { business_name: 'Acme', welcome_message: 'Welcome!', theme_color: '#7a3e00' }
-const greeting: MessageWithCards = { id: 0, role: 'assistant', content: 'Welcome!' }
+const greeting: UiMessage = { id: 0, role: 'assistant', content: 'Welcome!' }
 let box: HTMLDivElement
 let root: Root
 

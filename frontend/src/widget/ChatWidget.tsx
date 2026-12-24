@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { AnswerCards } from './AnswerCards'
 import type { WidgetConfig } from './api'
-import type { MessageWithCards } from './cards'
 import { readableTextColor, sanitizeColor } from './color'
 import { Icon, type IconName } from './icons'
 import { growFrom, useSmoothHeight } from './motion'
 import { buildPalette } from './palette'
-import type { ChatController } from './useChat'
+import type { ChatController, UiMessage } from './useChat'
 import type { VoiceController } from './voice'
 
 /**
@@ -22,7 +21,7 @@ import type { VoiceController } from './voice'
  */
 export interface ChatWidgetProps {
   config: WidgetConfig
-  chat: Omit<ChatController, 'messages'> & { messages: MessageWithCards[] }
+  chat: ChatController
   /** Leave out when the browser can't listen. The mic buttons then don't appear. */
   voice?: VoiceController
 }
@@ -317,10 +316,10 @@ function BarPrompt() {
 }
 
 interface MessageProps {
-  message: MessageWithCards
+  message: UiMessage
   isLast: boolean
   saved: boolean
-  cards: MessageWithCards['cards']
+  cards: UiMessage['cards']
   onSend: (text: string, from: Element | null) => void
 }
 

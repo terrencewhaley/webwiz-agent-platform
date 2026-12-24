@@ -52,6 +52,21 @@ describe('useChat', () => {
     ]) // plain role/content only: no ids leak to the server
   })
 
+  it('keeps the cards on the reply, but never sends them back to the server', async () => {
+    const cards = [{ type: 'contact' as const }]
+    const sendChat = vi
+      .fn<Api['sendChat']>()
+      .mockResolvedValueOnce({ reply: 'Leave your details.', lead_captured: false, cards })
+      .mockImplementation(() => reply('Thanks!'))
+    const { chat } = setup(sendChat)
+    await act(() => chat().send('Call me'))
+    expect(chat().messages[2]!.cards).toEqual(cards)
+
+    await act(() => chat().send('Sam, 555 123 4567'))
+    expect(sendChat.mock.calls[1]![1][2]).toEqual({ role: 'assistant', content: 'Leave your details.' })
+    expect(chat().messages[4]).not.toHaveProperty('cards')
+  })
+
   it('ignores empty messages', async () => {
     const sendChat = vi.fn<Api['sendChat']>()
     const { chat } = setup(sendChat)

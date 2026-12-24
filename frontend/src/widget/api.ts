@@ -11,6 +11,8 @@
  *    must not be trusted just because TypeScript says it has the right shape.
  */
 
+import { parseCards, type AnswerCard } from './cards'
+
 export interface WidgetConfig {
   business_name: string
   welcome_message: string
@@ -25,6 +27,8 @@ export interface ChatMessage {
 export interface ChatReply {
   reply: string
   lead_captured: boolean
+  /** Things to tap under the reply. Left out when there are none. */
+  cards?: AnswerCard[]
 }
 
 export type ApiErrorKind =
@@ -86,7 +90,8 @@ export function parseChatReply(value: unknown): ChatReply {
   if (!isRecord(value) || typeof value.reply !== 'string' || typeof value.lead_captured !== 'boolean') {
     throw new ApiError('unavailable')
   }
-  return { reply: value.reply, lead_captured: value.lead_captured }
+  const cards = parseCards(value.cards)
+  return { reply: value.reply, lead_captured: value.lead_captured, ...(cards.length > 0 && { cards }) }
 }
 
 /** Only plain http(s) base URLs are accepted; the trailing slash is dropped. */

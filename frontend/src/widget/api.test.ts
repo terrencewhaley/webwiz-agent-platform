@@ -113,6 +113,55 @@ describe('errors become a small set of kinds (never the server text)', () => {
   })
 })
 
+describe('cards on a reply', () => {
+  const parse = (cards: unknown) => parseChatReply({ reply: 'Hi', lead_captured: false, cards }).cards
+  const choices = (option: object) => ({ type: 'choices', options: [option] })
+
+  it('keeps every kind of valid card', () => {
+    const order = { type: 'choices', quantity: true, options: [{ label: 'Rye', detail: 'Sliced', price: '$8', quantity: 1 }] }
+    const times = { type: 'times', times: [{ day: 'Friday', time: '8:30am' }] }
+    const link = { type: 'link', label: 'Book online', url: 'https://cal.com/acme' }
+    expect(parse([order, times])).toEqual([order, times])
+    expect(parse([{ type: 'contact' }, link])).toEqual([{ type: 'contact' }, link])
+  })
+
+  it('has no cards key when there are none', () => {
+    for (const none of [undefined, null, [], 'text', {}]) {
+      expect(parseChatReply({ reply: 'Hi', lead_captured: false, cards: none })).toEqual({ reply: 'Hi', lead_captured: false })
+    }
+  })
+
+  it.each([
+    ['an unknown type', { type: 'hologram' }],
+    ['not an object', 'choices'],
+    ['no options', { type: 'choices', options: [] }],
+    ['options that are not a list', { type: 'choices', options: 'Rye' }],
+    ['too many options', { type: 'choices', options: Array(9).fill({ label: 'Rye' }) }],
+    ['one bad option', { type: 'choices', options: [{ label: 'Rye' }, { label: 5 }] }],
+    ['a blank label', choices({ label: '  ' })],
+    ['a long label', choices({ label: 'x'.repeat(81) })],
+    ['a price that is not text', choices({ label: 'Rye', price: 8 })],
+    ['a huge quantity', choices({ label: 'Rye', quantity: 21 })],
+    ['a fractional quantity', choices({ label: 'Rye', quantity: 1.5 })],
+    ['too many times', { type: 'times', times: Array(13).fill({ day: 'Fri', time: '9am' }) }],
+    ['a time without a day', { type: 'times', times: [{ time: '9am' }] }],
+    ['an http link', { type: 'link', label: 'Book', url: 'http://cal.com/acme' }],
+    ['a javascript link', { type: 'link', label: 'Book', url: 'javascript:alert(1)' }],
+  ])('drops a card with %s, but keeps the reply and the good card', (_why, bad) => {
+    expect(parseChatReply({ reply: 'Hi', lead_captured: true, cards: [bad, { type: 'contact' }] })).toEqual({
+      reply: 'Hi',
+      lead_captured: true,
+      cards: [{ type: 'contact' }],
+    })
+  })
+
+  it('accepts the limits exactly, drops fields it does not know, and shows at most two cards', () => {
+    const label = '🥐'.repeat(80) // 80 characters to the server, although JavaScript counts 160
+    expect(parse([choices({ label, onclick: 'evil()' })])).toEqual([{ type: 'choices', quantity: false, options: [{ label }] }])
+    expect(parse(Array(3).fill({ type: 'contact' }))).toHaveLength(2)
+  })
+})
+
 describe('timeouts and cancelling', () => {
   function neverAnswers() {
     return vi.fn((_url: string, init: RequestInit) =>
