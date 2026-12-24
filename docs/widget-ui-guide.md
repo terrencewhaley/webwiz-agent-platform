@@ -23,6 +23,15 @@ checks each one again in the browser: a bad or unknown card is dropped and the r
 Using a card always sends an ordinary chat message (`"2 Sourdough, 1 Rye"`), so cards add no new way
 to write data. It also means each tap counts as one AI reply against the client's monthly limit.
 
+**What an order costs.** Measured with real Claude on a small bakery menu (5 scripted orders: pick
+quantities, request a pickup time, leave contact details): **about 4 replies counted against the
+monthly limit, about 5 Claude calls and about $0.08 in Claude cost per completed order**
+(roughly 14,000 tokens in, 1,200 out). A client with a big document set may see extra search calls.
+A Starter plan (300 replies) therefore covers roughly 75 full orders, not 300.
+
+**The admin preview.** The chat-window picture on the Settings tab is drawn from the same
+`buildPalette` colors as the real widget, so a client sees the colors visitors will get.
+
 ## The microphone
 
 It uses the browser's own speech recognition, so it costs nothing extra and we never receive audio.

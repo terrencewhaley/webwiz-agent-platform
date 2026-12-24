@@ -121,7 +121,8 @@ test.describe('one client', () => {
     await expect(page.getByRole('heading', { name: 'Parking' })).toBeVisible()
 
     // Edit "Hours": the stored text is fetched and pre-filled.
-    await page.getByRole('listitem').filter({ hasText: 'Hours' }).getByRole('button', { name: 'Edit' }).click()
+    // Match the heading exactly: "synced 10 hours ago" on another row would also match the word "Hours".
+    await page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Hours', exact: true }) }).getByRole('button', { name: 'Edit' }).click()
     const editor = page.getByRole('form', { name: 'Edit rule' })
     await expect(editor.getByLabel('What the assistant should know')).toHaveValue('Open Monday to Friday, 9 to 5.')
     await editor.getByLabel('What the assistant should know').fill('Open Monday to Saturday, 8 to 6.')
@@ -176,7 +177,10 @@ test.describe('one client', () => {
     await expect(save).toBeDisabled() // nothing changed yet
 
     await page.getByLabel('Greeting').fill('Welcome to Acme!')
+    const preview = page.getByRole('img', { name: 'Preview of the chat window' })
+    const before = await preview.evaluate((el) => getComputedStyle(el).backgroundColor)
     await page.getByLabel('Brand color', { exact: true }).fill('#0F766E')
+    await expect.poll(() => preview.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(before) // follows the brand color
     await page.getByLabel(/Websites allowed/).fill('https://acme-dental.example/\nhttps://www.acme-dental.example\n\nhttps://acme-dental.example')
     await page.getByLabel('Let visitors talk instead of type').check()
     await page.getByRole('button', { name: /Pro/ }).click()

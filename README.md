@@ -49,7 +49,7 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 | 1 | Local infra, database schema, migrations, health check | Done |
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
 | 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Done |
-| 4 | Embeddable chat widget and admin dashboard | In progress: server side, widget scaffold and admin dashboard built; the widget's own UI is next |
+| 4 | Embeddable chat widget and admin dashboard | Done: server side, widget (bar UI, tap-to-answer cards, optional microphone) and admin dashboard. Still to do by hand: try the microphone in real browsers (checklist in [docs/widget-ui-guide.md](docs/widget-ui-guide.md)) |
 | 5 | Production Docker image, Terraform, ECS Fargate deployment | Planned |
 | 6 | Stripe subscriptions and online purchase on thewebwiz.us | Planned |
 | 7 | DevSecOps security review of the whole platform. **Must be complete before go-live.** | Planned (running list: [docs/security-backlog.md](docs/security-backlog.md)) |

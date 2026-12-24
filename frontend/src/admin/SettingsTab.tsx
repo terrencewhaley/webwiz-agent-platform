@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { toTenantInput, type Tenant, type TenantInput } from './api'
-import { readableTextColor, sanitizeColor } from '../widget/color'
+import { sanitizeColor } from '../widget/color'
+import { buildPalette } from '../widget/palette'
 import { useAdmin } from './context'
 import { formatInt, parseLines } from './format'
 import { messageOf } from './hooks'
@@ -179,17 +180,7 @@ export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (ten
               </span>
             </label>
           </div>
-          <div aria-label="Preview of the chat window" role="img" className="self-start overflow-hidden rounded-2xl border border-line-2 bg-white shadow-lg">
-            <div className="px-4 py-3 font-semibold" style={{ background: accent, color: readableTextColor(accent) }}>
-              {form.business_name || 'Business name'}
-            </div>
-            <div className="space-y-2 p-4">
-              <p className="w-fit max-w-[85%] rounded-2xl bg-gray-100 px-3 py-2 text-sm text-gray-900">{form.welcome_message || 'Greeting'}</p>
-              <p className="ml-auto w-fit rounded-2xl px-3 py-2 text-sm" style={{ background: accent, color: readableTextColor(accent) }}>
-                What are your hours?
-              </p>
-            </div>
-          </div>
+          <ChatPreview name={form.business_name} greeting={form.welcome_message} color={accent} />
         </div>
       </Card>
 
@@ -251,5 +242,43 @@ export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (ten
         )}
       </div>
     </form>
+  )
+}
+
+/**
+ * A small picture of the chat window, drawn from the same palette the real widget uses
+ * (buildPalette), so what you see here is the colors visitors get. Inline styles, because the
+ * widget's own CSS lives inside its Shadow DOM and doesn't exist on this page.
+ */
+function ChatPreview({ name, greeting, color }: { name: string; greeting: string; color: string }) {
+  const p = useMemo(() => buildPalette(color), [color])
+  return (
+    <div
+      aria-label="Preview of the chat window"
+      role="img"
+      className="w-full max-w-sm self-start overflow-hidden rounded-[28px] p-5 shadow-lg"
+      style={{ background: p.surface, color: '#fff' }}
+    >
+      <p className="truncate text-xs" style={{ color: p.muted }}>
+        {name || 'Business name'} AI assistant
+      </p>
+      <p className="mt-4 text-sm" style={{ color: p.bright }}>
+        What are your hours?
+      </p>
+      <p className="mt-2 text-xl font-bold leading-snug">{greeting || 'Greeting'}</p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        {['Opening hours', 'Book a visit'].map((label) => (
+          <span key={label} className="rounded-2xl px-3 py-3 text-sm font-bold" style={{ background: p.card, color: p.surface }}>
+            {label}
+          </span>
+        ))}
+      </div>
+      <div className="mt-4 flex items-center rounded-full border p-1 pl-4 text-sm" style={{ borderColor: p.muted, color: p.muted }}>
+        <span className="flex-1">Or ask anything</span>
+        <span className="flex h-8 w-8 items-center justify-center rounded-full font-bold" style={{ background: p.bright, color: p.surface }}>
+          ↑
+        </span>
+      </div>
+    </div>
   )
 }
