@@ -50,12 +50,12 @@ Python 3.12 · FastAPI · async SQLAlchemy 2 · Alembic · PostgreSQL 16 + pgvec
 | 2 | Document ingestion (PDF, URL, rules), chunking, embeddings, per-source re-sync | Done |
 | 3 | Chat endpoint with vector search, Claude replies, lead capture, alerts, usage limits, dev console | Done |
 | 4 | Embeddable widget and admin dashboard, core polish | **In progress.** Built: Shadow DOM widget (bar UI, tap-to-answer cards, optional microphone), admin dashboard, hostile-CSS browser tests. Left: configurable starter prompt chips, exponential-backoff retries on LLM calls, `intent`/`urgency` triage fields on leads |
-| 5 | AWS production deployment: Docker image, Terraform, ECS Fargate, RDS Postgres + pgvector, S3, SES, GitHub Actions CI/CD (under $30/month) | Planned |
+| 5 | AWS production deployment: Docker image, Terraform, ECS Fargate, RDS Postgres + pgvector, S3, SES, GitHub Actions CI/CD (under $30/month), then **Gate A** security pass | Planned |
 | 6 | Stripe billing and tenant self-service: subscriptions and checkout on thewebwiz.us; owner portal (leads, usage, own rules/documents); outbound webhooks for Zapier/Make/CRMs; instant SMS owner alerts | Planned |
 | 7 | Channel-agnostic calendar booking and maintenance: Google Calendar OAuth with `check_availability` / `book_appointment` (explicit confirmation before any write), usable from the web widget and a future 2-way SMS channel; weekly URL re-sync that only re-embeds changed pages | Planned |
-| 8 | Security review and automated regression evals: DevSecOps review ([docs/security-backlog.md](docs/security-backlog.md)) and a "Golden Question" eval CLI (`uv run python -m app.eval`). **Must be complete before go-live.** | Planned |
+| 8 | Security review and automated regression evals: DevSecOps review ([docs/security-backlog.md](docs/security-backlog.md)) and a "Golden Question" eval CLI (`uv run python -m app.eval`). **Gate B: complete before onboarding clients beyond the pilot.** | Planned |
 
-Milestones 5 to 7 run against test data only; real client data waits for the Milestone 8 gate. Full detail per milestone is in [PRD.md](PRD.md).
+Two security gates: **Gate A** (a focused pass at the end of Milestone 5) allows one pilot client with real data; **Gate B** (Milestone 8) is required before wider rollout. Features in 6 and 7 ship with their own security checks. Full detail per milestone is in [PRD.md](PRD.md).
 
 ## Run it locally
 

@@ -6,7 +6,7 @@ Status: **Done** (built and tested), **Open** (not yet), with the milestone wher
 
 **Posture:** proportionate. The first clients are small, local businesses, so the target is the standard, low-cost baseline a good DevSecOps engineer would insist on (the "low-hanging fruit"), not every possible control. Expensive extras are weighed against the infrastructure budget before being added.
 
-**Go-live gate:** Milestone 8 must be complete before the agent goes live (before any real client data is handled).
+**Go-live gates:** **Gate A**, a focused pass at the end of Milestone 5 (items tagged M5 here, plus the Done table re-checked against the deployed system), must pass before any real client data is handled, and then only for one pilot client. **Gate B**, the full Milestone 8 review, must be complete before onboarding further clients. Milestone 6 and 7 features add their own checks as they are built.
 
 ## Done
 
