@@ -1,0 +1,27 @@
+# Keep the build context small and keep secrets and local junk out of the image.
+.git
+.github
+.env
+.env.*
+!.env.example
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+local_storage
+docs
+infra
+*.tfstate*
+.terraform
+
+# Frontend: sources only. node_modules and build output are recreated inside the image.
+frontend/node_modules
+frontend/test-results
+frontend/e2e/screenshots
+frontend/playwright-report
+
+# Backend: tests aren't shipped, and stale build output is replaced by the web stage.
+backend/tests
+backend/app/static/widget
+backend/app/static/admin
