@@ -17,6 +17,8 @@ export interface WidgetConfig {
   business_name: string
   welcome_message: string
   theme_color: string
+  /** The client chose to offer a microphone button. */
+  voice_enabled: boolean
 }
 
 export interface ChatMessage {
@@ -83,6 +85,7 @@ export function parseWidgetConfig(value: unknown): WidgetConfig {
     business_name: value.business_name,
     welcome_message: value.welcome_message,
     theme_color: value.theme_color,
+    voice_enabled: value.voice_enabled === true, // anything else, or missing, means off
   }
 }
 

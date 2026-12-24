@@ -19,6 +19,7 @@ interface FormState {
   system_prompt: string
   welcome_message: string
   theme_color: string
+  voice_enabled: boolean
   allowed_origins: string
   monthly_reply_limit: string
 }
@@ -32,6 +33,7 @@ function toForm(tenant: Tenant): FormState {
     system_prompt: tenant.system_prompt,
     welcome_message: tenant.welcome_message,
     theme_color: tenant.theme_color,
+    voice_enabled: tenant.voice_enabled,
     allowed_origins: tenant.allowed_origins.join('\n'),
     monthly_reply_limit: String(tenant.monthly_reply_limit),
   }
@@ -47,6 +49,7 @@ function toInput(tenant: Tenant, form: FormState): TenantInput {
     system_prompt: form.system_prompt,
     welcome_message: form.welcome_message.trim(),
     theme_color: form.theme_color.trim().toLowerCase(),
+    voice_enabled: form.voice_enabled,
     // Tidy first, THEN remove duplicates, so "https://a.com/" and "https://a.com" count as one.
     allowed_origins: [...new Set(parseLines(form.allowed_origins).map((o) => o.replace(/\/+$/, '').toLowerCase()))],
     monthly_reply_limit: Number(form.monthly_reply_limit),
@@ -77,7 +80,7 @@ export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (ten
 
   const errors = useMemo(() => validate(form), [form])
   const dirty = useMemo(() => JSON.stringify(toForm(tenant)) !== JSON.stringify(form), [tenant, form])
-  const set = (field: keyof FormState) => (value: string) => setForm((current) => ({ ...current, [field]: value }))
+  const set = (field: Exclude<keyof FormState, 'voice_enabled'>) => (value: string) => setForm((current) => ({ ...current, [field]: value }))
   const show = (field: keyof typeof errors) => (submitted ? errors[field] : null)
 
   async function submit(event: FormEvent) {
@@ -160,6 +163,21 @@ export function SettingsTab({ tenant, onSaved }: { tenant: Tenant; onSaved: (ten
               </div>
               {show('theme_color') && <p role="alert" className="text-xs text-bad">{show('theme_color')}</p>}
             </div>
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={form.voice_enabled}
+                onChange={(e) => setForm((current) => ({ ...current, voice_enabled: e.target.checked }))}
+                aria-describedby="voice-hint"
+                className="mt-1 h-4 w-4 shrink-0 accent-accent"
+              />
+              <span>
+                <span className="block text-ink">Let visitors talk instead of type</span>
+                <span id="voice-hint" className="block text-xs text-ink-3">
+                  Shows a microphone button in browsers that support it. Some browsers send the visitor&apos;s speech to their own online service to turn it into text. We never receive or store audio.
+                </span>
+              </span>
+            </label>
           </div>
           <div aria-label="Preview of the chat window" role="img" className="self-start overflow-hidden rounded-2xl border border-line-2 bg-white shadow-lg">
             <div className="px-4 py-3 font-semibold" style={{ background: accent, color: readableTextColor(accent) }}>

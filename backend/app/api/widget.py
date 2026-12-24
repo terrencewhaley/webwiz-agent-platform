@@ -53,7 +53,7 @@ async def widget_config(
     session: AsyncSession = Depends(get_session),
     origin: str | None = Header(default=None),
 ) -> WidgetConfig:
-    """What the widget needs to draw itself: name, greeting and brand color.
+    """What the widget needs to draw itself: name, greeting, brand color, and whether to offer a mic.
 
     Only the client's own listed websites may ask. Unknown and inactive clients look
     identical (404) so nobody can probe which slugs exist.
@@ -71,4 +71,5 @@ async def widget_config(
         business_name=tenant.business_name,
         welcome_message=tenant.welcome_message,
         theme_color=tenant.theme_color,
+        voice_enabled=tenant.voice_enabled,
     )

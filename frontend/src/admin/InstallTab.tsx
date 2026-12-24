@@ -52,6 +52,19 @@ export function InstallTab({ tenant }: { tenant: Tenant }) {
         )}
       </Card>
 
+      {tenant.voice_enabled && (
+        <Card className="space-y-3">
+          <h3 className="caption">For the microphone to work</h3>
+          <ul className="list-disc space-y-1 pl-5 text-ink-2">
+            <li>Their website must use https://.</li>
+            <li>
+              If the site sends a <code className="font-mono text-ink">Permissions-Policy</code> header, it must not block{' '}
+              <code className="font-mono text-ink">microphone</code>.
+            </li>
+          </ul>
+        </Card>
+      )}
+
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h3 className="caption">Websites allowed to show this assistant</h3>

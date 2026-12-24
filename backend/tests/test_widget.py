@@ -25,6 +25,7 @@ async def test_config_returns_only_what_the_widget_needs(client) -> None:
         "business_name": "Acme Dental",
         "welcome_message": "Welcome to Acme!",
         "theme_color": "#ff6600",
+        "voice_enabled": False,
     }
     assert "max-age" in resp.headers["cache-control"]
 
@@ -34,6 +35,16 @@ async def test_new_clients_get_a_friendly_default_look(client) -> None:
     body = (await client.get("/v1/widget/config/acme-dental", headers={"Origin": ORIGIN})).json()
     assert body["welcome_message"] == "Hi! How can I help you today?"
     assert body["theme_color"] == "#2563eb"
+
+
+async def test_the_microphone_is_off_until_the_admin_turns_it_on(client) -> None:
+    async def offered() -> bool:
+        return (await client.get("/v1/widget/config/acme-dental", headers={"Origin": ORIGIN})).json()["voice_enabled"]
+
+    assert (await create_tenant(client))["voice_enabled"] is False
+    assert await offered() is False
+    assert (await create_tenant(client, voice_enabled=True))["voice_enabled"] is True
+    assert await offered() is True
 
 
 async def test_config_refuses_other_websites_and_non_browsers(client) -> None:

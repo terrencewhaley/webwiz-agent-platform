@@ -12,7 +12,7 @@ import {
 const json = (body: unknown, init: ResponseInit = {}) =>
   new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' }, ...init })
 
-const CONFIG = { business_name: 'Acme Dental', welcome_message: 'Hi!', theme_color: '#0f766e' }
+const CONFIG = { business_name: 'Acme Dental', welcome_message: 'Hi!', theme_color: '#0f766e', voice_enabled: true }
 
 function apiWith(fetchMock: ReturnType<typeof vi.fn>) {
   return createApi('https://api.example.com/', fetchMock as unknown as typeof fetch)
@@ -104,6 +104,13 @@ describe('errors become a small set of kinds (never the server text)', () => {
   ])('a config with the wrong shape is rejected: %j', async (bad) => {
     const fetchMock = vi.fn().mockResolvedValue(json(bad))
     expect((await kindOf(apiWith(fetchMock).getConfig('acme'))).kind).toBe('unavailable')
+  })
+
+  it('the microphone is off unless the server clearly says it is on', () => {
+    const { voice_enabled: _on, ...older } = CONFIG
+    expect(parseWidgetConfig(CONFIG).voice_enabled).toBe(true)
+    expect(parseWidgetConfig(older).voice_enabled).toBe(false)
+    expect(parseWidgetConfig({ ...older, voice_enabled: 'yes' }).voice_enabled).toBe(false)
   })
 
   it('a chat reply with the wrong shape is rejected', async () => {

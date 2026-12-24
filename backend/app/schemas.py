@@ -51,6 +51,7 @@ class TenantUpsert(BaseModel):
     welcome_message: str = Field(default="Hi! How can I help you today?", min_length=1, max_length=500)
     # Strictly #rrggbb: the widget puts this into CSS, so nothing else may get through.
     theme_color: HexColor = "#2563eb"
+    voice_enabled: bool = False  # microphone button; the client opts in
     is_active: bool = True  # False switches the client's bot off (e.g. unpaid invoice)
 
     @field_validator("allowed_origins")
@@ -91,6 +92,7 @@ class TenantOut(BaseModel):
     monthly_reply_limit: int
     welcome_message: str
     theme_color: str
+    voice_enabled: bool
     created_at: datetime
 
 
@@ -163,6 +165,7 @@ class WidgetConfig(BaseModel):
     business_name: str
     welcome_message: str
     theme_color: str
+    voice_enabled: bool
 
 
 # --- Admin reports ------------------------------------------------------------

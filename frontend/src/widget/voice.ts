@@ -11,6 +11,6 @@ export interface VoiceController {
   start(): void
   /** Stop listening and return everything heard (an empty string if nothing was). */
   stop(): Promise<string>
-  /** Stop listening and throw away what was heard. */
+  /** Stop listening, throw away what was heard, and clear any error. */
   cancel(): void
 }

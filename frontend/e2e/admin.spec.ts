@@ -178,6 +178,7 @@ test.describe('one client', () => {
     await page.getByLabel('Greeting').fill('Welcome to Acme!')
     await page.getByLabel('Brand color', { exact: true }).fill('#0F766E')
     await page.getByLabel(/Websites allowed/).fill('https://acme-dental.example/\nhttps://www.acme-dental.example\n\nhttps://acme-dental.example')
+    await page.getByLabel('Let visitors talk instead of type').check()
     await page.getByRole('button', { name: /Pro/ }).click()
     await expect(page.getByRole('img', { name: 'Preview of the chat window' })).toContainText('Welcome to Acme!')
     await save.click()
@@ -188,6 +189,7 @@ test.describe('one client', () => {
       slug: 'acme-dental',
       welcome_message: 'Welcome to Acme!',
       theme_color: '#0f766e',
+      voice_enabled: true,
       monthly_reply_limit: 3000,
       allowed_origins: ['https://acme-dental.example', 'https://www.acme-dental.example'], // tidied and de-duplicated
       alert_email: 'owner@acme.example', // untouched fields are sent too (the server replaces the whole record)

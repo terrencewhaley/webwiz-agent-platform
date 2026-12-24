@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ApiError, createApi, type Api, type WidgetConfig } from './api'
 import { ChatWidget } from './ChatWidget'
 import { useChat } from './useChat'
+import { useVoice } from './useVoice'
 
 type ConfigState = { status: 'loading' } | { status: 'ready'; config: WidgetConfig } | { status: 'failed' }
 
@@ -27,7 +28,8 @@ function useWidgetConfig(api: Api, tenant: string): ConfigState {
 
 function Chat({ api, tenant, config }: { api: Api; tenant: string; config: WidgetConfig }) {
   const chat = useChat(api, tenant, config.welcome_message)
-  return <ChatWidget config={config} chat={chat} />
+  const voice = useVoice(config.voice_enabled, (heard) => void chat.send(heard))
+  return <ChatWidget config={config} chat={chat} voice={voice} />
 }
 
 export function App({ tenant, apiBase }: { tenant: string; apiBase: string }) {

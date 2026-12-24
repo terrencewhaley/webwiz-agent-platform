@@ -8,7 +8,7 @@ import type { VoiceController } from './voice'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const config = { business_name: 'Acme', welcome_message: 'Welcome!', theme_color: '#7a3e00' }
+const config = { business_name: 'Acme', welcome_message: 'Welcome!', theme_color: '#7a3e00', voice_enabled: true }
 const greeting: UiMessage = { id: 0, role: 'assistant', content: 'Welcome!' }
 let box: HTMLDivElement
 let root: Root
@@ -161,6 +161,20 @@ describe('voice', () => {
     expect(box.textContent).toContain('one rye')
     await click(button("I'm done talking"))
     expect(chat.send).toHaveBeenCalledWith('one rye please')
+  })
+
+  it('cannot start listening while a reply is on its way, or when the assistant is unavailable', async () => {
+    const voice = makeVoice()
+    await render(makeChat({ status: 'sending' }), voice)
+    expect((button('Talk to Acme') as HTMLButtonElement).disabled).toBe(true) // the words would be lost
+    await render(makeChat({ status: 'error', error: { kind: 'limit_reached', message: 'Not available' } }), voice)
+    expect(button('Talk to Acme')).toBeUndefined()
+  })
+
+  it('tells the visitor their speech may go to an online service', async () => {
+    await render(makeChat(), makeVoice({ status: 'listening' }))
+    await click($('[data-ww=launcher]'))
+    expect(box.textContent).toContain('may use an online service')
   })
 
   it('stops the microphone when the panel is closed', async () => {

@@ -19,6 +19,7 @@ export interface Tenant {
   monthly_reply_limit: number
   welcome_message: string
   theme_color: string
+  voice_enabled: boolean
   created_at: string
 }
 

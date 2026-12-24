@@ -75,6 +75,8 @@ class Tenant(Base):
         String(500), nullable=False, server_default="Hi! How can I help you today?"
     )
     theme_color: Mapped[str] = mapped_column(String(7), nullable=False, server_default="#2563eb")
+    # Shows a microphone button. Off by default: some browsers send audio to an online service.
+    voice_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     # AI replies included in this client's plan per calendar month.
     monthly_reply_limit: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("1000")

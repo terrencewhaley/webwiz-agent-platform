@@ -115,6 +115,7 @@ export function ChatWidget({ config, chat, voice }: ChatWidgetProps) {
 
   const sendFrom = (text: string, from: Element | null) => {
     if (sending) return
+    voice?.cancel() // clears an old microphone message
     moveOn(from, () => {
       focusPanel() // the button that was tapped is about to disappear
       void chat.send(text)
@@ -124,11 +125,13 @@ export function ChatWidget({ config, chat, voice }: ChatWidgetProps) {
   function submit(event: FormEvent) {
     event.preventDefault()
     if (sending || !draft.trim()) return
+    voice?.cancel()
     void chat.send(draft)
     setDraft('')
   }
 
   function listen(from: Element) {
+    if (moving.current) return // otherwise the mic could be on with nothing on screen to show it
     // Started right away, not after the animation: browsers only allow the mic during a tap.
     voice?.start()
     moveOn(from, () => setOpen(true))
@@ -287,8 +290,8 @@ export function ChatWidget({ config, chat, voice }: ChatWidgetProps) {
             </span>
             <BarPrompt />
           </button>
-          {voice && (
-            <button type="button" aria-label={`Talk to ${config.business_name}`} onClick={(e) => listen(e.currentTarget)} className={`${ICON_BUTTON} bg-bright text-surface`}>
+          {voice && !stopped && (
+            <button type="button" aria-label={`Talk to ${config.business_name}`} disabled={sending} onClick={(e) => listen(e.currentTarget)} className={`${ICON_BUTTON} bg-bright text-surface disabled:opacity-50`}>
               <Icon name="mic" />
             </button>
           )}
@@ -375,6 +378,7 @@ function Listening({ voice, onDone }: { voice: VoiceController; onDone: () => vo
           Type instead
         </button>
       </div>
+      <p className="mt-4 text-[14px]">Your browser may use an online service to turn speech into text.</p>
     </div>
   )
 }

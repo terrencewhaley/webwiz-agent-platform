@@ -17,10 +17,30 @@ The chat bar is in place: a slim bar at the bottom of the page that opens into a
 **Cards are connected.** `/v1/chat` returns them when `ENABLE_TOOLS=true`. `parseCards` in `cards.ts`
 checks each one again in the browser: a bad or unknown card is dropped and the reply text still shows.
 
-**Not connected yet:** nothing passes `voice` to `ChatWidget`, so there is no microphone button.
+**The microphone is connected** (`useVoice.ts`), and off until a client switches it on in the admin
+(Settings, "Let visitors talk instead of type"). See "The microphone" below.
 
 Using a card always sends an ordinary chat message (`"2 Sourdough, 1 Rye"`), so cards add no new way
 to write data. It also means each tap counts as one AI reply against the client's monthly limit.
+
+## The microphone
+
+It uses the browser's own speech recognition, so it costs nothing extra and we never receive audio.
+Some browsers (Chrome, for example) send the audio to their own online service; the listening screen says so.
+The words are sent as an ordinary chat message, either when the visitor presses "I'm done talking" or
+after a pause. The button is hidden in browsers that can't do this.
+
+The client's site must use https (localhost is fine for testing) and must not block `microphone` in a
+`Permissions-Policy` header.
+
+**Check by hand** in Chrome, Safari on a Mac, and Safari on an iPhone (automated tests can't speak):
+
+1. Press the mic. The browser asks for permission the first time.
+2. Talk. Your words appear, and "I'm done talking" sends them once.
+3. Talk, then pause. The words are sent by themselves.
+4. Say nothing. You see "We didn't hear anything".
+5. Press "Type instead", then try again and close the chat. Nothing is sent and the browser's mic indicator goes off.
+6. Block the mic in the browser's settings. You get a clear message and can still type.
 
 ## Colors
 
