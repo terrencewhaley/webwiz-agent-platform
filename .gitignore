@@ -19,10 +19,13 @@ local_storage/
 node_modules/
 dist/
 
-# Terraform (Milestone 5)
+# Terraform (Milestone 5). Keep .terraform.lock.hcl (it pins provider versions); ignore the rest.
 .terraform/
 *.tfstate
 *.tfstate.*
+infra/backend.hcl
+*.tfvars
+crash.log
 
 # OS / editor
 .DS_Store
